@@ -94,6 +94,12 @@ async function checkMultiplayer(host,phone){
   await phone.waitForSelector('#activate.active')
   assert.equal(await phone.innerText('#player-1 b'),'1')
   await phone.tap('#leave')
+  await phone.waitForSelector('#room[data-phase=watch]')
+  assert.equal(await phone.locator('#scores .player').count(),7)
+  assert.equal(await phone.locator('#pad').isVisible(),false)
+  await phone.tap('#leave')
+  await host.click('#leave')
+  await host.waitForSelector('#room[data-phase=watch]')
   await host.click('#leave')
   console.log('Eight colors, live scores, keyboard and touchscreen abilities, refresh')
 }
@@ -131,7 +137,55 @@ async function checkDelayedReplies(page){
   await page.waitForFunction(()=>document.querySelector('#player-0 b').textContent==='2')
   assert.equal(await page.inputValue('#answer'),'')
   await page.click('#leave')
+  await page.waitForSelector('#room[data-phase=lobby]')
+  await page.click('#leave')
   console.log('Fast input survives delayed confirmations')
+}
+
+async function checkSpectators(host,phone,guest){
+  await host.fill('#nickname','Host')
+  await host.click('#create')
+  await host.waitForSelector('#pickColor')
+  const code=await host.innerText('#title')
+  async function join(page,name){
+    await page.fill('#nickname',name)
+    await page.fill('#code',code)
+    await page.click('#join')
+  }
+  await join(phone,'Froggy')
+  await phone.tap('#ready')
+  await host.click('#start')
+  await phone.waitForSelector('#answer')
+  assert.doesNotMatch(await phone.innerText('#room'),/Live scores|Classic|Main menu/i)
+  await join(guest,'Visitor')
+  await guest.waitForSelector('#room[data-phase=watch]')
+  assert.equal(await guest.innerText('#matchStatus'),'In game')
+  assert.equal(await guest.innerText('#title'),code)
+  assert.equal(await guest.locator('#scores .player').count(),2)
+  assert.equal(await guest.locator('#room button:visible').count(),1)
+  assert.equal(await guest.locator('#room input:visible').count(),0)
+  assert.equal(await guest.innerText('#player-1 .problem'),(await phone.innerText('#question')).replace(' =',''))
+  await solve(phone)
+  await guest.waitForFunction(()=>document.querySelector('#player-1 b').textContent==='1')
+  await guest.reload()
+  await guest.waitForSelector('#room[data-phase=watch]')
+  await host.getByRole('button',{name:/Go to lobby/}).click()
+  await host.waitForSelector('#room[data-phase=watch]')
+  await guest.waitForFunction(()=>document.querySelectorAll('#scores .player').length===1)
+  assert.ok(await phone.isVisible('#answer'))
+  await phone.tap('#leave')
+  for(const page of [host,phone,guest]){
+    await page.waitForSelector('#room[data-phase=lobby]')
+    assert.equal(await page.innerText('#title'),code)
+    assert.equal(await page.locator('#scores .player').count(),3)
+  }
+  assert.ok(await host.isDisabled('#start'))
+  await guest.tap('#ready')
+  await phone.tap('#ready')
+  await host.click('#start')
+  await guest.waitForSelector('#answer')
+  assert.equal(await guest.locator('#scores .player').count(),3)
+  console.log('Late spectator, refresh, host return and next round in the same room')
 }
 
 try{
@@ -139,6 +193,7 @@ try{
   await small.click('#create')
   await small.waitForSelector('#nameError svg')
   await Promise.all([checkMultiplayer(host,phone),checkDelayedReplies(small)])
+  await checkSpectators(host,phone,small)
   assert.deepEqual(errors,[])
 }finally{
   for(const socket of sockets) socket.close()

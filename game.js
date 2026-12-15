@@ -43,7 +43,18 @@ export function hostGame(code,duration=null,countdown=3000){
   }
   function reset(p){
     Object.assign(p,{score:0,index:0,position:0,ahead:null,question:null,queue:[],source:null,until:0,
-      out:false,spent:false,effectUntil:0,charges:0,ready:false,streak:[],target:0})
+      waiting:false,out:false,spent:false,effectUntil:0,charges:0,ready:false,streak:[],target:0})
+  }
+  function lobby(){
+    clearTimeout(room.timer)
+    room.phase='lobby'
+    room.solo=false
+    room.members.forEach(reset)
+    room.notice=null
+    room.winners=[]
+  }
+  function participants(){
+    return room.members.filter(p=>!p.waiting)
   }
   function next(p){
     const incoming=p.queue.shift()
@@ -69,18 +80,27 @@ export function hostGame(code,duration=null,countdown=3000){
   }
   function broadcast(){
     const now=Date.now()
-    const players=room.members.map(({id,color,name,score,offline,ready,out,until,ability,effectUntil})=>({
-      id,color,name,score,offline,ready,out,left:Math.max(0,until-now),
+    const live=room.phase==='play'
+    const watch={}
+    if(live){
+      for(const player of participants()){
+        if(player.out) continue
+        player.question??=next(player)
+        watch[player.id]=player.question.slice(0,3)
+      }
+    }
+    const players=room.members.map(({id,color,name,score,offline,ready,out,until,ability,effectUntil,waiting})=>({
+      id,color,name,score,offline,ready,out,waiting,left:Math.max(0,until-now),
       effect:!out && effectUntil>now?{ability,left:effectUntil-now}:undefined
     }))
     for(const p of room.members){
       if(p.offline) continue
-      const playing=room.phase==='play' && !p.out
-      const q=playing ? (p.question??=next(p)) : null
+      const playing=live && !p.waiting && !p.out
       p.send(JSON.stringify({players,code:room.code,phase:room.phase,you:p.id,token:p.token,
         canStart:canStart(),config:room.config,left:Math.max(0,(room.phase==='count'?room.until:p.until)-now),
         streak:p.streak.map(t=>t+5000-now).filter(ms=>ms>0),
-        solo:room.solo,roundId:room.roundId,question:q?.slice(0,3)??null,index:p.index,ability:p.ability,spent:p.spent,
+        solo:room.solo && !p.waiting,roundId:room.roundId,question:watch[p.id]??null,
+        watch:p.waiting?watch:undefined,index:p.index,ability:p.ability,spent:p.spent,
         preview:playing?preview(p):null,effectLeft:Math.max(0,p.effectUntil-now),charges:p.charges,
         source:p.source,pending:p.queue.length,notice:room.notice,winners:room.winners}))
     }
@@ -90,15 +110,18 @@ export function hostGame(code,duration=null,countdown=3000){
   }
   // Recompute the next expiry whenever an answer or ability changes a clock.
   function advance(){
+    if(room.phase==='lobby') return
+    const roster=participants()
+    if(!roster.length) return lobby()
     if(room.phase!=='play') return
     clearTimeout(room.timer)
     const now=Date.now()
-    const active=room.members.filter(p=>!p.out)
+    const active=roster.filter(p=>!p.out)
     for(const p of active) if(p.until<=now) p.out=true
     const alive=active.filter(p=>!p.out)
     if(alive.length<=(survival()?1:0)){
       room.phase='done'
-      const finalists=survival()?(alive.length?alive:active):room.members
+      const finalists=survival()?(alive.length?alive:active):roster
       const best=Math.max(...finalists.map(p=>p.score))
       room.winners=finalists.filter(p=>p.score===best).map(p=>p.id)
       return
@@ -121,14 +144,14 @@ export function hostGame(code,duration=null,countdown=3000){
       room.phase='play'
       const now=Date.now()
       room.limit=now+(duration??room.config.seconds*1000)
-      for(const p of room.members) p.until=survival()?Math.min(room.limit,now+15000):room.limit
+      for(const p of participants()) p.until=survival()?Math.min(room.limit,now+15000):room.limit
       advance()
       broadcast()
     },countdown)
   }
   function opponents(p){
     const i=room.members.indexOf(p)
-    return [...room.members.slice(i+1),...room.members.slice(0,i)].filter(other=>!other.out)
+    return [...room.members.slice(i+1),...room.members.slice(0,i)].filter(other=>!other.waiting && !other.out)
   }
   function shielded(p,now){
     return p.ability==='shield' && p.effectUntil>now
@@ -223,7 +246,7 @@ export function hostGame(code,duration=null,countdown=3000){
         const old=room.members[index]
         clearTimeout(old.expiry)
         for(const key of ['id','color','name','score','question','token','queue','source','index',
-          'ability','spent','until','out','streak','target','position','ahead','effectUntil','charges']) p[key]=old[key]
+          'ability','spent','until','out','streak','target','position','ahead','effectUntil','charges','waiting']) p[key]=old[key]
         room.members[index]=p
         joined=true
         old.disconnect?.()
@@ -232,7 +255,7 @@ export function hostGame(code,duration=null,countdown=3000){
         if(!m.create && !room.members.length) return error('Room not found. Check your code.')
         const name=String(m.name??'').trim()
         if(!name || name.length>16) return error('Enter a name up to 16 characters.')
-        if(room.phase!=='lobby') return error('This match has already started.')
+        p.waiting=room.phase!=='lobby'
         if(room.members.length>=8) return error('Room full. Try another code.')
         if(room.members.some(x=>x.name.toLowerCase()===name.toLowerCase())) return error('That name is taken.')
         if(m.create){
@@ -249,17 +272,18 @@ export function hostGame(code,duration=null,countdown=3000){
         p.score=0
         room.members.push(p)
       }else if(!room.members.includes(p)) return
-      else if(m.exit && room.phase!=='done'){
+      else if(m.exit && (room.phase!=='done' || p.waiting)){
         remove()
         return
-      }else if(m.replay && room.solo && room.phase==='done'){
+      }else if(p.waiting) return
+      else if(m.lobby && (room.phase==='count' || room.phase==='play')){
+        reset(p)
+        p.waiting=true
+        advance()
+      }else if(m.replay && room.solo && room.members.length===1 && room.phase==='done'){
         start()
       }else if(m.continue && room.phase==='done'){
-        room.phase='lobby'
-        room.solo=false
-        room.members.forEach(reset)
-        room.notice=null
-        room.winners=[]
+        lobby()
       }else if(room.phase==='lobby' && availableColor(m.color)){
         p.color=m.color
       }else if(room.phase==='lobby' && room.config.abilities && abilities.includes(m.equip)){
@@ -310,11 +334,7 @@ export function hostGame(code,duration=null,countdown=3000){
       if(!room.members.includes(p)) return
       joined=false
       room.members.splice(room.members.indexOf(p),1)
-      if(!room.members.length){
-        clearTimeout(room.timer)
-        room.phase="lobby"
-        return
-      }
+      if(!room.members.length) return lobby()
       room.members[0].ready=false
       advance()
       broadcast()

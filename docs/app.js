@@ -7,6 +7,10 @@ const invite=new URLSearchParams(location.search).get('room')
 $('code').value=invite||''
 $('nickname').value=sessionStorage.nickname||''
 $('leave').onclick=()=>{
+  if(state && !state.watch && ['count','play'].includes(state.phase)){
+    send({lobby:true})
+    return
+  }
   sessionStorage.removeItem('seat')
   if(peer?.readyState===WebSocket.OPEN) send({exit:true})
   history.replaceState(null,'',location.pathname)
@@ -232,12 +236,16 @@ function tick(){
   if(!state || !['play','count'].includes(state.phase)) return
   const now=performance.now()
   const remaining=deadline-now
-  if(state.phase==='count'){
+  if(state.watch){
+    if(state.phase==='count') setClock($('matchStatus'),'Starting in '+Math.max(1,Math.ceil(remaining/1000)))
+  }else if(state.phase==='count'){
     setClock($('title'),String(Math.max(0,Math.ceil(remaining/1000))||'Go!'))
     return
   }
-  setClock($('title'),me(state).out?'Time’s up':clock(remaining))
-  $('title').classList.toggle('urgent',!me(state).out && remaining<=5000)
+  if(!state.watch){
+    setClock($('title'),me(state).out?'Time’s up':clock(remaining))
+    $('title').classList.toggle('urgent',!me(state).out && remaining<=5000)
+  }
   if(state.question && state.config.abilities){
     const elapsed=now-receivedAt
     const effect=Math.ceil((state.effectLeft-elapsed)/1000)
@@ -250,8 +258,8 @@ function tick(){
     const incoming=Math.max(0,state.pending-(preview?.source?1:0))
     const streak=state.streak.filter(t=>t>elapsed).length
     const info=source?'Challenge from '+source+' · No points':
-      state.config.mode==='survival'?'Combo '+streak+'/3':'Relay'
-    setClock($('roundInfo'),info+(incoming?' · '+incoming+' incoming':''))
+      state.config.mode==='survival'?'Combo '+streak+'/3':''
+    setClock($('roundInfo'),[info,incoming?incoming+' incoming':''].filter(Boolean).join(' · '))
   }
   for(const badge of document.querySelectorAll('[data-expires]')){
     if(now>=Number(badge.dataset.expires)) badge.remove()
@@ -332,18 +340,18 @@ function renderRound(s,previous){
   const factor=s.question?.[1]==='factor'
   const active=s.phase==='play' && !!s.question
   const abilities=active && s.config.abilities
-  const changed=previous?.phase!==s.phase || !!previous?.question!==active
+  const changed=previous?.phase!==s.phase || !!previous?.question!==active || !!previous?.watch!==!!s.watch
   if(changed){
     $('math').hidden=!active
     $('math').classList.toggle('factor',factor)
     const wide=s.config.ranges.some((range,i)=>range[1]>(i?12:100) || range[3]>100)
     $('math').classList.toggle('wide',!factor && wide)
-    $('roundInfo').hidden=s.phase!=='play'
+    $('roundInfo').hidden=s.phase!=='play' || !!s.watch || (active && !abilities && !factor)
     $('battle').hidden=$('activate').hidden=!abilities
     if(abilities) $('powerIcon').innerHTML=powerIcon(powers[s.ability])
     $('extra').textContent=factor?'×':'C'
     $('extra').setAttribute('aria-label',factor?'Multiply':'Clear')
-    $('roundInfo').textContent=!active?'Watching the remaining players':factor?'Prime factors · Use × or *':modes[s.config.mode][0]
+    $('roundInfo').textContent=!active?'Watching the remaining players':factor?'Use × or *':''
     $('answer').maxLength=factor?11:6
     $('answer').inputMode=factor?'text':'numeric'
     updatePad()
@@ -396,6 +404,10 @@ function soloResults(s){
     $('best').textContent='Score history unavailable in this browser.'
   }
 }
+function watchedProblem(question){
+  if(!question) return ''
+  return question[1]==='factor'?'Factor '+question[0]:question.join(' ')
+}
 function receive(raw){
   const s=JSON.parse(raw)
   if(s.feedback) return notify(s.feedback)
@@ -408,7 +420,8 @@ function receive(raw){
   clearTimeout(timeout)
   const host=s.players[0].id===s.you
   const lobby=s.phase==='lobby', play=s.phase==='play',done=s.phase==='done'
-  const sorted=[...s.players].sort((a,b)=>
+  const watching=!!s.watch
+  const sorted=s.players.filter(p=>!p.waiting).sort((a,b)=>
     Number(s.winners?.includes(b.id))-Number(s.winners?.includes(a.id)) ||
     (play && s.config.mode==='survival'?b.left-a.left:0) || b.score-a.score)
   const winners=s.players.filter(p=>s.winners?.includes(p.id))
@@ -416,16 +429,18 @@ function receive(raw){
   state=s
   receivedAt=performance.now()
   deadline=receivedAt+s.left
-  if(play && previous?.phase==='play'){
+  const sameView=play && previous?.phase==='play' && !!previous.watch===watching
+  if(sameView){
     renderRound(s,previous)
     // Most messages only change scores and clocks. Keep the input and SVGs mounted.
     if(s.players.length===previous.players.length && s.players.every((p,i)=>{
       const old=previous.players[i]
-      return old.id===p.id && old.offline===p.offline && old.out===p.out
+      return old.id===p.id && old.offline===p.offline && old.out===p.out && old.waiting===p.waiting
     })){
       for(const [order,p] of sorted.entries()){
         const row=$('player-'+p.id)
         if(!p.offline) setClock(row.querySelector('b'),String(p.score))
+        if(watching) setClock(row.querySelector('.problem'),watchedProblem(s.watch[p.id]))
         if(s.config.abilities) playerEffect(row,p)
         if(row.style.order!==String(order)) row.style.order=order
         const timer=row.querySelector('[data-clock]')
@@ -439,9 +454,14 @@ function receive(raw){
   $('room').hidden=false
   $('copy').hidden=!lobby
   $('settings').hidden=!lobby
-  $('leave').hidden=done
-  $('leave').textContent=lobby?'← Exit lobby':'← Main menu'
-  $('room').dataset.phase=s.phase
+  $('leave').hidden=done && !watching
+  $('leave').textContent=lobby || watching?'← Exit lobby':'← Go to lobby'
+  $('room').dataset.phase=watching?'watch':s.phase
+  $('watchHint').hidden=$('matchStatus').hidden=!watching
+  if(watching){
+    $('matchStatus').textContent=done?'Round over':'In game'
+    mascot($('watchHint'),done?'Waiting for the players to return.':'You’re spectating. You can play next round!')
+  }
   $('room').classList.toggle('solo',s.solo)
   if(lobby && $('options').open && (previous?.players[0].id!==s.players[0].id ||
     (!host && JSON.stringify(previous?.config)!==JSON.stringify(s.config)))){
@@ -452,19 +472,20 @@ function receive(raw){
     $('colors').close()
     $('inviteLink').hidden=true
   }
-  $('start').hidden=!done && !(host && lobby)
+  $('start').hidden=watching || (!done && !(host && lobby))
   $('start').disabled=!done && !s.canStart
   $('start').textContent=done?'Continue':s.players.length===1 && s.canStart?'Start solo':'Start match'
-  $('replay').hidden=$('record').hidden=!(done && s.solo)
+  $('record').hidden=!(done && s.solo)
+  $('replay').hidden=$('record').hidden || s.players.length>1
   $('scores').hidden=done && s.solo
   $('setup').hidden=!lobby
   if(lobby) setup(s,host)
   $('title').classList.remove('urgent')
-  if(lobby) $('title').textContent=s.code
-  if(done) $('title').textContent=!winners.length?'Game over':winners.length>1?'Tie game!':winners[0].name+' wins!'
-  if(!play || previous?.phase!=='play') renderRound(s,previous)
-  $('hint').hidden=lobby || (play && s.solo)
-  $('hint').textContent=done?'Final scores':play?'Live scores':'Get ready'
+  if(lobby || watching) $('title').textContent=s.code
+  if(done && !watching) $('title').textContent=!winners.length?'Game over':winners.length>1?'Tie game!':winners[0].name+' wins!'
+  if(!sameView) renderRound(s,previous)
+  $('hint').hidden=lobby || play || watching
+  $('hint').textContent=done?'Final scores':'Get ready'
   if(done && s.solo) soloResults(s)
   const refocus=document.activeElement?.id
   if($('colors').open) updateColors()
@@ -486,6 +507,12 @@ function receive(raw){
     label.textContent=play && s.solo?'Score':p.name+(p.id===s.you?' (you)':'')
     row.append(icon,label)
     if(play && p.effect) playerEffect(row,p)
+    if(watching && play){
+      const problem=document.createElement('div')
+      problem.className='problem'
+      problem.textContent=watchedProblem(s.watch[p.id])
+      row.append(problem)
+    }
     if(lobby && p===s.players[0]){
       score.textContent=p.offline?'Reconnecting…':'Host'
       row.append(score)
@@ -509,7 +536,7 @@ function receive(raw){
     }else{
       score.textContent=p.offline?'Reconnecting…':lobby?(p.ready?'✓ Ready':'Not ready'):p.score
       if(lobby && p.ready) score.className='ready'
-      if(play && !s.solo && !p.offline && (s.config.mode==='survival'||s.config.abilities)){
+      if(play && !s.solo && !p.offline && (watching || s.config.abilities)){
         const timer=document.createElement('time')
         if(p.out) timer.textContent='Out'
         else timer.dataset.clock=p.left

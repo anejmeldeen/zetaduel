@@ -15,6 +15,10 @@ Your first color is random. Click your lobby character to pick another one. Your
 
 Only the host can change room settings. Guests can view the current rules. The host chooses a mode, time limit, arithmetic ranges, and whether to share a question sequence. Everyone progresses at their own pace. Changing the settings resets readiness. Guests ready up before the host starts.
 
+Join a room during a countdown or match to **spectate**. You can watch each player's current problem, score and clock. Spectators take one of the eight seats and can play next round. They cannot score, activate abilities or change the match.
+
+**Go to lobby** withdraws you from the current round and keeps your seat, color and host role. You can watch the others finish or use **Exit lobby** to leave the room. If everyone withdraws, the room returns to setup immediately. Otherwise, a player selects **Continue** after the round to bring everyone back together.
+
 In an empty room, choose **Classic** or **Primes** and click **Start solo**. Personal bests and the ten most recent solo scores for each configuration stay in this browser. No account needed.
 
 Phones and tablets use the on-screen keypad automatically. On desktop, open **Game settings** in the lobby, check **Show keypad**, and save. This preference only affects your browser. Resizing the window never changes the input method.
@@ -41,6 +45,6 @@ The browser gets one upcoming question with each update. It can display that que
 
 The voxel animation is pre-rendered. Run `npm run art` after editing `scripts/render-duel.js` to regenerate the WebP loop and the still frame for reduced motion.
 
-Cloudflare Workers serves the assets in docs. Each room uses a Durable Object with WebSockets. The first remaining player inherits start controls. Refreshing restores your seat for 30 seconds. **Exit lobby** and **Main menu** release it immediately. Rooms exist in memory and end when empty or when the Worker restarts.
+Cloudflare Workers serves the assets in docs. Each room uses a Durable Object with WebSockets. The first remaining player inherits start controls. Refreshing restores your seat for 30 seconds. **Exit lobby** releases it immediately. Rooms exist in memory and end when empty or when the Worker restarts.
 
 Deploy with `npx wrangler login` and `npm run deploy`. The configuration uses SQLite-backed Durable Objects for Free plan compatibility.
