@@ -11,17 +11,35 @@
 | Relay | 2–8 | Each scoring solve sends the problem to a rotating rival. A player can have two routine deliveries waiting. Clearing one earns no points and never sends it back. |
 | Survival | 2–8 | Start with 15 seconds. Each solve adds two seconds and takes one from a rival. Three solves within five seconds take four seconds on the third hit. The last player standing wins. If clocks expire together, the best score among the last players wins. |
 
-Click your own lobby character to pick an available color. Only the host can change room settings. Guests can view the current rules. The host chooses a mode, time limit, arithmetic ranges, and whether to share a question sequence. Everyone progresses at their own pace. Changing the settings resets readiness. Guests ready up before the host starts.
+Your first color is random. Click your lobby character to pick another one. Your tab remembers your color across rooms and refreshes. If someone has it, you get a random free color and the tab remembers that one.
+
+Only the host can change room settings. Guests can view the current rules. The host chooses a mode, time limit, arithmetic ranges, and whether to share a question sequence. Everyone progresses at their own pace. Changing the settings resets readiness. Guests ready up before the host starts.
 
 In an empty room, choose **Classic** or **Primes** and click **Start solo**. Personal bests and the ten most recent solo scores for each configuration stay in this browser. No account needed.
 
 Phones and tablets use the on-screen keypad automatically. On desktop, open **Game settings** in the lobby, check **Show keypad**, and save. This preference only affects your browser. Resizing the window never changes the input method.
 
-Abilities are exclusive to Relay and Survival. Equip one in the lobby, then tap it or press **A** once during a multiplayer round. **+10 seconds** extends your clock, up to the round limit in Survival. **Multiply** sends a two-digit multiplication challenge to every active opponent after their current problem. Like a Relay delivery, this challenge doesn't score or consume the next shared problem.
+## Abilities
+
+In **Relay** and **Survival**, choose one ability in the lobby. Tap its button or press **A** once during the round. A small badge shows who's using Shield or Rush.
+
+| Ability | Effect |
+| --- | --- |
+| Time | Add 10 seconds to your clock. |
+| Multiply | Queue the same two-digit multiplication problem for every unshielded rival. They finish their current problem first. |
+| Shield | Block new challenges, time steals and Survival hits for 15 seconds. The clock keeps running and queued challenges stay. |
+| Rush | For 12 seconds, your next three scoring solves earn double points in Relay or 6 seconds each in Survival. |
+| Siphon | Take up to 5 whole seconds from the unshielded rival with the highest score in Relay or the most time in Survival. They keep at least one second. |
+
+Survival clock gains stop at the room limit. An ability that has no eligible targets or cannot add time stays available. Challenges never award points, use a Rush charge or advance the shared sequence. Every problem still needs a correct answer.
 
 ## Development
 
-With Node 22 or newer, run `npm ci`, then `npm start`. Open http://localhost:8787 in two tabs with different player names. Run `npm test` for the game logic tests.
+With Node 22 or newer, run `npm ci`, then `npm start`. Open http://localhost:8787 in two tabs with different player names. Run `npm test` for game logic tests. With the dev server running and Chrome installed, run `npm run test:browser` for layout, delayed answers, mobile controls and eight-player checks.
+
+The browser gets one upcoming question with each update. It can display that question immediately while the room verifies the answer and updates scores. If an incoming challenge changes the next question in transit, the room's question takes priority.
+
+The voxel animation is pre-rendered. Run `npm run art` after editing `scripts/render-duel.js` to regenerate the WebP loop and the still frame for reduced motion.
 
 Cloudflare Workers serves the assets in docs. Each room uses a Durable Object with WebSockets. The first remaining player inherits start controls. Refreshing restores your seat for 30 seconds. **Exit lobby** and **Main menu** release it immediately. Rooms exist in memory and end when empty or when the Worker restarts.
 

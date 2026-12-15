@@ -1,6 +1,10 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ZetaDuel</title>
+<link rel="preload" href="jersey-10.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="app.js">
+<link rel="modulepreload" href="keypad.js">
+<link rel="modulepreload" href="answers.js">
 <link rel="stylesheet" href="style.css">
 <body>
 <main>
@@ -8,7 +12,10 @@
 <svg width="0" height="0" aria-hidden="true">
 <defs><g id="runner"><path fill="currentColor" d="M10 4h3V2h10v2h3v3h2v9h-3v2h-3v3h-5v-3h-5v2H7v-4h3v-2H7V8h3zM0 7h5v1H0zm2 4h3v1H2z"/><path fill="white" d="M16 7h4v6h-4zm7 0h4v6h-4z"/><path d="M18 9h2v4h-2zm7 0h2v4h-2z"/></g></defs>
 </svg>
-<canvas id="art" width="192" height="62" aria-hidden="true"></canvas>
+<picture>
+<source media="(prefers-reduced-motion: reduce)" srcset="duel-still.webp">
+<img id="art" width="192" height="62" alt="" src="duel.webp" fetchpriority="high">
+</picture>
 <h1>Zeta<span>Duel</span></h1>
 <form id="entry" novalidate>
 <input id="nickname" placeholder="Your name" aria-label="Your name" maxlength="16" required autocomplete="off">
@@ -22,9 +29,9 @@
 <button id="join">Join room</button></div>
 </div>
 </form>
-<small id="error" role="status"></small>
+<small id="error" class="feedback" role="status"></small>
 <a class="github" href="https://github.com/anejmeldeen/zetaduel" target="_blank" rel="noopener noreferrer" aria-label="View ZetaDuel on GitHub">
-<span id="stars" hidden>
+<span id="stars" class="pending">
 <svg width="18" height="18" viewBox="0 0 13 13" fill="#e8a000" shape-rendering="crispEdges" aria-hidden="true">
 <path d="M6 0h1v2h1v2h5v1h-1v1h-1v1h-1v3h1v2H9v-1H7v-1H6v1H4v1H2v-2h1V7H2V6H1V5H0V4h5V2h1z"/>
 </svg><span id="starCount"></span>
@@ -41,16 +48,16 @@
 <div id="modes" aria-label="Game mode" role="group"></div>
 <div id="modeHint"></div>
 <div id="equipment" hidden>
-<div class="line"><strong>Ability</strong>
-<button data-equip="time">+10 seconds</button><button data-equip="multiply">Multiply</button></div>
-<div id="equipmentHint"></div>
+<div class="powerHeading"><strong>Pick an ability</strong>Once per round</div>
+<div id="powers" role="group" aria-label="Choose your ability"></div>
+<div id="equipmentHint" class="feedback" aria-live="polite"></div>
 </div>
 </div>
 <div id="roundInfo" hidden></div>
 <div id="math" hidden><strong id="question"></strong> <input id="answer" aria-label="Answer" inputmode="numeric" maxlength="6" autocomplete="off"></div>
 <div id="battle" hidden>
 <div id="notice" role="status"></div>
-<button id="activate"></button>
+<button id="activate" aria-keyshortcuts="A"><span id="powerIcon"></span><span id="powerName"></span><kbd id="hotkey">A</kbd></button>
 </div>
 <div id="pad" hidden aria-label="Number pad"></div>
 <p id="hint"></p>
@@ -93,5 +100,5 @@ Show keypad
 <small role="alert" class="feedback" id="invalid"></small>
 <div class="line"><button type="button" id="reset">Reset</button><button type="button" id="cancel">Cancel</button><button id="save">Save</button></div>
 </form></dialog>
-<script type="module" src="app.js"></script><script src="duel.js"></script>
+<script type="module" src="app.js"></script>
 </body></html>

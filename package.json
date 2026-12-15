@@ -1,1 +1,16 @@
-{"private":true,"type":"module","scripts":{"start":"wrangler dev --port 8787","test":"node --test","deploy":"wrangler deploy"},"devDependencies":{"wrangler":"^4.173.1"}}
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "wrangler dev --port 8787",
+    "test": "node --test",
+    "deploy": "wrangler deploy",
+    "art": "node scripts/render-duel.js",
+    "test:browser": "node scripts/check-browser.js"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0",
+    "sharp": "0.35.5",
+    "wrangler": "^4.173.1"
+  }
+}

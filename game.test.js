@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {hostGame} from './game.js'
+import {hostGame,problem,defaults} from './game.js'
+import {matches,confirmed} from './docs/answers.js'
 import {EventEmitter} from 'node:events'
 import {setTimeout as wait} from 'node:timers/promises'
 
@@ -100,22 +101,26 @@ test('custom ranges, shared sequence, and guest returning everyone to lobby',asy
   }
 })
 
-function match(t,mode,abilities=true,count=3){
+function match(t,mode,abilities=true,count=3,equipment=['multiply'],options={}){
   t.mock.timers.enable({apis:['setTimeout','Date']})
   const add=hostGame('CLOUD')
   function connect(msg){
     const p=new EventEmitter()
-    p.send=data=>p.state=JSON.parse(data)
+    p.send=data=>{
+      const msg=JSON.parse(data)
+      if(msg.feedback) p.feedback=msg.feedback
+      else p.state=msg
+    }
     p.post=m=>p.emit('data',JSON.stringify(m))
     p.answer=answer=>p.post({index:p.state.index,answer})
     add(p)
     p.post(msg)
     return p
   }
-  const players=Array.from({length:count},(_,i)=>connect({name:'P'+i,create:i===0}))
+  const players=Array.from({length:count},(_,i)=>connect({name:'P'+i,create:i===0,preferredColor:i}))
   const [host]=players
-  host.post({config:{mode,abilities,seconds:30,ops:[0],shared:true,ranges:[[2,2,3,3],[2,12,2,100]]}})
-  host.post({equip:'multiply'})
+  host.post({config:{mode,abilities,seconds:30,ops:[0],shared:true,ranges:[[2,2,3,3],[2,12,2,100]],...options}})
+  equipment.forEach((equip,i)=>players[i].post({equip}))
   for(const p of players.slice(1)) p.post({ready:true})
   host.post({start:true})
   t.mock.timers.tick(3000)
@@ -309,8 +314,8 @@ test('room color choices are unique, reserved on reconnect and released on exit'
     p.post(message)
     return p
   }
-  const host=connect({name:'Blue',create:true})
-  const guest=connect({name:'Red'})
+  const host=connect({name:'Blue',create:true,preferredColor:0})
+  const guest=connect({name:'Red',preferredColor:1})
   guest.post({color:4})
   host.post({color:4})
   host.post({color:9})
@@ -333,4 +338,153 @@ test('abilities are determined solely by the mode',t=>{
   assert.equal(b.state.pending,0)
   b.post({exit:true})
   a.post({exit:true})
+})
+
+test('fresh colors and taken preferences use a random free slot, including the last slot',t=>{
+  const add=hostGame('PAINT')
+  const rolls=[.625,.99,.5,0,0,0,0,0]
+  t.mock.method(Math,'random',()=>rolls.shift())
+  const colors=[]
+  for(let i=0;i<8;i++){
+    const p=new EventEmitter()
+    p.send=data=>p.state=JSON.parse(data)
+    add(p)
+    p.emit('data',JSON.stringify({create:i===0,name:'player'+i,preferredColor:i?5:null}))
+    colors.push(p.state.players[i].color)
+  }
+  assert.deepEqual(colors,[5,7,3,0,1,2,4,6])
+})
+
+test('local checks match generated arithmetic and prime answers, including zero and long products',()=>{
+  for(const mode of ['classic','primes']){
+    for(let i=0;i<200;i++){
+      const q=problem({...defaults,mode})
+      assert.ok(matches(q.slice(0,3),q[3]))
+      assert.ok(!matches(q.slice(0,3),-1))
+    }
+  }
+  assert.ok(matches([0,'÷',7],0))
+  assert.ok(matches([999,'×',999],998001))
+  assert.ok(matches([28561,'factor',null],'13x13x13x13'))
+  for(const wrong of ['2x6','3x4','1x2x2x3','2x2x3x','12',12,null]){
+    assert.ok(!matches([12,'factor',null],wrong))
+  }
+})
+
+for(const shared of [true,false]){
+  test('next question stays stable over reconnects, repeated answers and detours, shared='+shared,t=>{
+    const {players:[a,b],connect}=match(t,'survival',true,2,['multiply'],{shared,ranges:defaults.ranges})
+    const before=b.state.preview
+    assert.equal(before.question.length,3)
+    b.emit('close')
+    const back=connect({resume:b.state.token})
+    assert.deepEqual(back.state.preview,before)
+    const pending={...before,index:1,roundId:back.state.roundId}
+    a.post({activate:true})
+    assert.equal(back.state.preview.source,'P0')
+    const [x,,y]=back.state.question
+    back.answer(x+y)
+    assert.equal(confirmed(pending,back.state),false)
+    assert.deepEqual(back.state.preview,before)
+    const [u,,v]=back.state.question
+    back.answer(u*v)
+    assert.equal(confirmed({...pending,index:2},back.state),true)
+    assert.equal(confirmed({...pending,index:2,roundId:'old'},back.state),false)
+    assert.equal(back.state.players[1].score,1)
+    back.post({index:0,answer:x+y})
+    assert.equal(back.state.index,2)
+  })
+}
+
+test('Shield blocks new deliveries for 15s, preserves queued math and restores on refresh',t=>{
+  const {players:[a,b],connect,advance}=match(t,'relay',true,2,['multiply','shield'])
+  a.answer(5)
+  b.post({activate:true})
+  a.answer(5)
+  assert.equal(b.state.pending,1)
+  a.post({activate:true})
+  assert.match(a.feedback,/targets/)
+  assert.equal(a.state.spent,false)
+  advance(1000)
+  b.emit('close')
+  const back=connect({resume:b.state.token})
+  assert.equal(back.state.effectLeft,14000)
+  back.post({activate:true})
+  assert.equal(back.state.effectLeft,14000)
+  advance(14000)
+  a.post({activate:true})
+  assert.equal(back.state.pending,2)
+  assert.equal(a.state.spent,true)
+})
+
+test('a shield blocks Survival combos and time steals without stopping its own clock',t=>{
+  const {players:[a,b],advance}=match(t,'survival',true,2,['siphon','shield'])
+  b.post({activate:true})
+  advance(1000)
+  a.post({activate:true})
+  assert.equal(a.state.spent,false)
+  for(let i=0;i<3;i++) a.answer(5)
+  assert.equal(b.state.left,14000)
+  assert.equal(a.state.left,20000)
+})
+
+test('Rush doubles only scoring solves, consumes three charges and preserves shared ordering',t=>{
+  const {players:[a,b]}=match(t,'relay',true,2,['rush'],{ranges:defaults.ranges})
+  const solve=p=>p.answer(p.state.question[0]+p.state.question[2])
+  const next=a.state.preview.question
+  solve(b)
+  a.post({activate:true})
+  solve(a)
+  assert.equal(a.state.source,'P1')
+  assert.equal(a.state.players[0].score,2)
+  solve(a)
+  assert.equal(a.state.charges,2)
+  assert.deepEqual(a.state.question,next)
+  assert.deepEqual(a.state.question,b.state.question)
+  for(let i=0;i<3;i++) solve(a)
+  assert.equal(a.state.players[0].score,7)
+  assert.equal(a.state.charges,0)
+  assert.equal(a.state.effectLeft,0)
+})
+
+test('Survival Rush expires, caps gains, and never grants free points',t=>{
+  const {players:[a,b],advance}=match(t,'survival',true,2,['rush'])
+  a.post({activate:true})
+  a.post({equip:'time'})
+  assert.equal(a.state.ability,'rush')
+  assert.equal(a.state.players[0].score,0)
+  a.answer(5)
+  assert.equal(a.state.left,21000)
+  advance(12000)
+  a.answer(5)
+  assert.equal(a.state.left,11000)
+  assert.equal(b.state.left,1000)
+})
+
+test('Siphon takes time once from the highest-scoring eligible Relay rival',t=>{
+  const {players:[a,b,c]}=match(t,'relay',true,3,['siphon'])
+  c.answer(5)
+  a.post({activate:true})
+  a.post({activate:true})
+  assert.deepEqual(a.state.players.map(p=>p.left),[35000,30000,25000])
+  assert.equal(b.state.pending,0)
+})
+
+test('Siphon respects the Survival cap and never takes the last second',t=>{
+  const {players:[a,b],advance}=match(t,'survival',true,2,['siphon','siphon'])
+  advance(12000)
+  a.post({activate:true})
+  assert.deepEqual(a.state.players.map(p=>p.left),[5000,1000])
+  b.post({activate:true})
+  assert.deepEqual(a.state.players.map(p=>p.left),[1000,5000])
+  advance(1000)
+  assert.deepEqual(a.state.winners,[1])
+})
+
+test('Siphon only transfers the time that fits under the Survival limit',t=>{
+  const {players:[a,b]}=match(t,'survival',true,2,['siphon'])
+  for(let i=0;i<7;i++) a.answer(5)
+  assert.deepEqual(a.state.players.map(p=>p.left),[29000,2000])
+  a.post({activate:true})
+  assert.deepEqual(b.state.players.map(p=>p.left),[30000,1000])
 })

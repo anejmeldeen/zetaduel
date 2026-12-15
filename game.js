@@ -1,3 +1,6 @@
+import {matches,primes} from './docs/answers.js'
+
+const abilities=['time','multiply','shield','rush','siphon']
 function randomInt(min,max){
   return min+Math.floor(Math.random()*(max-min))
 }
@@ -15,7 +18,6 @@ export function valid(config){
     [30,60,120,180,300,600].includes(seconds)
 }
 
-const primes=[2,3,5,7,11,13]
 export function problem({ops,ranges,mode}){
   if(mode==='primes'){
     const factors=Array.from({length:randomInt(2,5)},()=>primes[randomInt(0,primes.length)])
@@ -29,12 +31,6 @@ export function problem({ops,ranges,mode}){
   return [[a,'+',b,a+b],[a+b,'−',b,a],[a,'×',b,a*b],[a*b,'÷',a,b]][op]
 }
 
-function correct(question,answer){
-  if(question[1]!=='factor') return answer===question[3]
-  if(typeof answer!=='string' || !/^\d{1,2}(x\d{1,2}){1,3}$/.test(answer)) return false
-  return answer.split('x').map(Number).sort((a,b)=>a-b).join('x')===question[3]
-}
-
 export function hostGame(code,duration=null,countdown=3000){
   const room={code,members:[],phase:'lobby',until:0}
   function availableColor(color){
@@ -46,23 +42,36 @@ export function hostGame(code,duration=null,countdown=3000){
       room.members.every((p,index)=>!p.offline && (index===0 || p.ready))
   }
   function reset(p){
-    Object.assign(p,{score:0,index:0,question:null,queue:[],source:null,until:0,
-      out:false,spent:false,ready:false,streak:[],target:0})
+    Object.assign(p,{score:0,index:0,position:0,ahead:null,question:null,queue:[],source:null,until:0,
+      out:false,spent:false,effectUntil:0,charges:0,ready:false,streak:[],target:0})
   }
   function next(p){
     const incoming=p.queue.shift()
     p.source=incoming?.source??null
     if(incoming) return incoming.problem
-    if(!room.config.shared) return problem(room.config)
-    return room.deck[p.score]??=problem(room.config)
+    if(room.config.shared) return room.deck[p.position]??=problem(room.config)
+    const question=p.ahead??problem(room.config)
+    p.ahead=null
+    return question
+  }
+  function preview(p){
+    const incoming=p.queue[0]
+    if(incoming) return {question:incoming.problem.slice(0,3),source:incoming.source}
+    // Challenges and bonus points do not advance the shared sequence.
+    const index=p.position+(p.source?0:1)
+    const question=room.config.shared
+      ? (room.deck[index]??=problem(room.config))
+      : (p.ahead??=problem(room.config))
+    return {question:question.slice(0,3),source:null}
   }
   function survival(){
     return room.config.mode==='survival'
   }
   function broadcast(){
     const now=Date.now()
-    const players=room.members.map(({id,color,name,score,offline,ready,out,until})=>({
-      id,color,name,score,offline,ready,out,left:Math.max(0,until-now)
+    const players=room.members.map(({id,color,name,score,offline,ready,out,until,ability,effectUntil})=>({
+      id,color,name,score,offline,ready,out,left:Math.max(0,until-now),
+      effect:!out && effectUntil>now?{ability,left:effectUntil-now}:undefined
     }))
     for(const p of room.members){
       if(p.offline) continue
@@ -72,6 +81,7 @@ export function hostGame(code,duration=null,countdown=3000){
         canStart:canStart(),config:room.config,left:Math.max(0,(room.phase==='count'?room.until:p.until)-now),
         streak:p.streak.map(t=>t+5000-now).filter(ms=>ms>0),
         solo:room.solo,roundId:room.roundId,question:q?.slice(0,3)??null,index:p.index,ability:p.ability,spent:p.spent,
+        preview:playing?preview(p):null,effectLeft:Math.max(0,p.effectUntil-now),charges:p.charges,
         source:p.source,pending:p.queue.length,notice:room.notice,winners:room.winners}))
     }
   }
@@ -120,6 +130,9 @@ export function hostGame(code,duration=null,countdown=3000){
     const i=room.members.indexOf(p)
     return [...room.members.slice(i+1),...room.members.slice(0,i)].filter(other=>!other.out)
   }
+  function shielded(p,now){
+    return p.ability==='shield' && p.effectUntil>now
+  }
   function useAbility(p){
     if(room.solo || !room.config.abilities || p.spent) return false
     if(p.ability==='time'){
@@ -127,14 +140,33 @@ export function hostGame(code,duration=null,countdown=3000){
       if(until===p.until) return false
       notice(p.name+' +'+Math.ceil((until-p.until)/1000)+'s')
       p.until=until
+    }else if(p.ability==='shield'){
+      p.effectUntil=Date.now()+15000
+      notice(p.name+' raised a shield')
+    }else if(p.ability==='rush'){
+      p.effectUntil=Date.now()+12000
+      p.charges=3
+      notice(p.name+' started Rush')
     }else{
-      const targets=opponents(p)
+      const now=Date.now()
+      const targets=opponents(p).filter(other=>!shielded(other,now) && other.until>now)
       if(!targets.length) return false
-      const a=randomInt(13,100), b=randomInt(13,100)
-      for(const other of targets){
-        other.queue.unshift({problem:[a,'×',b,a*b],source:p.name})
-      }
-      notice(p.name+' used Multiply!')
+      if(p.ability==='multiply'){
+        const a=randomInt(13,100), b=randomInt(13,100)
+        for(const other of targets){
+          other.queue.unshift({problem:[a,'×',b,a*b],source:p.name})
+        }
+        notice(p.name+' used Multiply!')
+      }else if(p.ability==='siphon'){
+        const leader=targets.sort((a,b)=>survival()?b.until-a.until:b.score-a.score)[0]
+        // Steal whole seconds only. Never knock a rival out with a button.
+        const roomLeft=survival()?room.limit-p.until:Infinity
+        const seconds=Math.floor(Math.min(5000,leader.until-now-1000,roomLeft)/1000)
+        if(seconds<1) return false
+        leader.until-=seconds*1000
+        p.until+=seconds*1000
+        notice(p.name+' took '+seconds+'s from '+leader.name)
+      }else return false
     }
     p.spent=true
     return true
@@ -149,22 +181,27 @@ export function hostGame(code,duration=null,countdown=3000){
       notice(p.name+' cleared a challenge')
       return
     }
-    p.score++
+    const now=Date.now()
+    const rush=p.ability==='rush' && p.charges>0 && p.effectUntil>now
+    if(rush && --p.charges===0) p.effectUntil=0
+    p.position++
+    p.score+=rush && !survival()?2:1
     const targets=opponents(p)
     const rival=targets.length?targets[p.target++ % targets.length]:null
-    if(room.config.mode==='relay' && rival && rival.queue.length<2){
+    const blocked=rival && shielded(rival,now)
+    if(blocked) notice(rival.name+' blocked '+p.name)
+    if(room.config.mode==='relay' && rival && !blocked && rival.queue.length<2){
       rival.queue.push({problem:solved,source:p.name})
       notice(p.name+' → '+rival.name)
     }
     if(survival()){
-      const now=Date.now()
-      const gain=Math.min(room.limit-p.until,2000)
+      const gain=Math.min(room.limit-p.until,rush?6000:2000)
       p.until+=gain
       p.streak=p.streak.filter(t=>now-t<=5000)
       p.streak.push(now)
       const combo=p.streak.length===3
       if(combo) p.streak=[]
-      if(rival){
+      if(rival && !blocked){
         const hit=combo?4:1
         rival.until=Math.max(now,rival.until-hit*1000)
         notice((combo?'Triple! ':'')+p.name+(gain?' +'+Math.ceil(gain/1000)+'s':'')+' · '+rival.name+' −'+hit+'s')
@@ -186,7 +223,7 @@ export function hostGame(code,duration=null,countdown=3000){
         const old=room.members[index]
         clearTimeout(old.expiry)
         for(const key of ['id','color','name','score','question','token','queue','source','index',
-          'ability','spent','until','out','streak','target']) p[key]=old[key]
+          'ability','spent','until','out','streak','target','position','ahead','effectUntil','charges']) p[key]=old[key]
         room.members[index]=p
         joined=true
         old.disconnect?.()
@@ -205,7 +242,8 @@ export function hostGame(code,duration=null,countdown=3000){
         }
         joined=true
         p.id=Array.from({length:8},(_,i)=>i).find(i=>!room.members.some(x=>x.id===i))
-        p.color=Array.from({length:8},(_,i)=>i).find(availableColor)
+        const free=Array.from({length:8},(_,i)=>i).filter(availableColor)
+        p.color=free.includes(m.preferredColor)?m.preferredColor:free[randomInt(0,free.length)]
         p.token=crypto.randomUUID()
         p.name=name
         p.score=0
@@ -224,7 +262,7 @@ export function hostGame(code,duration=null,countdown=3000){
         room.winners=[]
       }else if(room.phase==='lobby' && availableColor(m.color)){
         p.color=m.color
-      }else if(room.phase==='lobby' && room.config.abilities && ['time','multiply'].includes(m.equip)){
+      }else if(room.phase==='lobby' && room.config.abilities && abilities.includes(m.equip)){
         p.ability=m.equip
       }else if(typeof m.ready==='boolean' && room.phase==='lobby' && p!==room.members[0]){
         p.ready=m.ready
@@ -245,9 +283,16 @@ export function hostGame(code,duration=null,countdown=3000){
         if(Date.now()>=p.until){
           advance()
         }else if(m.activate===true){
-          if(!useAbility(p)) return
+          if(!useAbility(p)){
+            if(room.config.abilities && !p.spent){
+              const feedback=p.ability==='time'?'Clock already at the limit':p.ability==='siphon'?
+                'No time to steal yet':'No open targets yet'
+              p.send(JSON.stringify({feedback}))
+            }
+            return
+          }
           advance()
-        }else if(m.index===p.index && p.question && correct(p.question,m.answer)){
+        }else if(m.index===p.index && p.question && matches(p.question,m.answer)){
           solve(p)
           advance()
         }else return

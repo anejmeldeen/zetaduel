@@ -1,4 +1,4 @@
-@font-face{font-family:pixel;src:url(jersey-10.woff2)}
+@font-face{font-family:pixel;src:url(jersey-10.woff2) format("woff2");font-display:block}
 *{box-sizing:border-box}
 body{margin:0;background:#fafaf7;color:#191a1b;font:16px 'Helvetica Neue',Arial,sans-serif;display:grid;place-items:center;min-height:100svh}
 main{width:min(92vw,510px);text-align:center;padding:28px 0}
@@ -10,7 +10,8 @@ p,small{color:#626269;font-size:15px;line-height:1.55}
 p{margin:10px auto 30px}
 form{max-width:340px;margin:auto}
 input,button{font:500 16px Helvetica,Arial,sans-serif;border-radius:10px;border:1px solid #d6d6d1;background:white;padding:0 16px;height:52px;width:100%;min-width:0;color:inherit}
-button{cursor:pointer}
+button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:enabled:active{filter:brightness(.92)}
 button:hover{border-color:#214bff;color:#214bff}
 input:focus{outline:2px solid #214bff}
 #create,#start{background:#214bff;color:white;border:none;margin:12px auto}
@@ -43,7 +44,7 @@ strong{font-weight:400}
 .choices{display:grid;grid-template-columns:1fr 1fr;margin:24px auto 0}
 .choices>div{min-width:0;padding-right:22px}
 .choices>div+div{border-left:1px solid #dadad6;padding:0 0 0 22px}
-h3{font:30px/1 pixel;margin:0 0 16px}
+h3{font:30px/1 pixel;height:1em;white-space:nowrap;margin:0 0 16px}
 #join{margin:12px auto;background:#191a1b;color:white}
 #join:hover,#create:hover{background:#1637ce}
 #settings{color:#214bff;background:transparent}
@@ -86,7 +87,7 @@ dialog::backdrop{background:#12142055}
 .choices>div{padding-right:10px}
 .choices>div+div{padding-left:10px}
 .choices button,#code{padding:0 3px;font-size:15px}
-h3{font-size:25px}
+h3{font-size:min(6.6vw,25px)}
 dialog{padding:16px}
 .ranges{gap:3px}
 .toggles label{font-size:14px}
@@ -116,6 +117,8 @@ dialog{padding:16px}
 #copy{background:#fff;font-weight:500}
 #room .player{border-top:0;border-bottom:1px solid #dededb;padding:17px 0;gap:12px;font-size:17px;font-weight:500}
 .player i{width:29px;height:27px;position:relative}
+.effect{position:absolute;bottom:-4px;right:-5px;width:17px;height:17px;padding:2px;border-radius:50%;background:#fafaf7}
+.keypad .effect{width:13px;height:13px;bottom:-3px;right:-3px;padding:1px}
 #room[data-phase=lobby] .player{position:relative;padding-left:30px}
 .ready-star{position:absolute;left:0;width:22px;color:#214bff}
 @media(prefers-reduced-motion:no-preference){
@@ -130,10 +133,18 @@ dialog{padding:16px}
 #start:disabled::before{content:"";display:inline-block;width:14px;height:16px;margin-right:8px;vertical-align:-2px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 16'%3E%3Cpath fill='%23666669' fill-rule='evenodd' d='M0 6h2V2h2V0h6v2h2v4h2v10H0zM4 2v4h6V2zM6 9v4h2V9z'/%3E%3C/svg%3E")}
 #leave{margin:16px auto 0;color:#64646a;border:none}
 #leave:hover{color:#ac3420}
-.github{display:inline-flex;align-items:center;gap:7px;color:#57585f;font:23px/1 pixel;text-decoration:none;padding:8px 10px}
+.github{display:grid;grid-template-columns:62px 22px 62px;text-align:left;margin:18px auto 0;width:180px;height:39px;align-items:center;gap:7px;color:#57585f;font:23px/1 pixel;text-decoration:none;padding:8px 10px}
 .github:hover,.github:focus-visible{color:#214bff}
-#stars{display:inline-flex;align-items:center;gap:5px;padding-right:11px;margin-right:4px;border-right:1px solid #dadad6}
+#stars{display:inline-flex;justify-content:flex-end;align-items:center;white-space:nowrap;gap:5px;padding-right:11px;margin-right:4px;border-right:1px solid #dadad6}
 #stars,#starCount{color:inherit}
+#stars.pending{visibility:hidden}
+#stars svg{flex:none}
+#starCount{min-width:14px;text-align:center}
+#home h1{height:.9em;white-space:nowrap;overflow:clip}
+#home picture{display:block}
+.choices h3{overflow:clip}
+#error{justify-content:center}
+#best.feedback{font:500 16px/1.4 Helvetica,Arial,sans-serif;justify-content:center}
 #room[data-phase=lobby] #invite{border-top:0}
 #ready{width:100px;height:38px;flex:none;margin-left:auto;padding:0 8px;background:#214bff;color:white;font-size:15px;border:0}
 #ready:hover{background:#1637ce}
@@ -144,21 +155,45 @@ dialog{padding:16px}
 /* Lobby modes and one-use abilities */
 #setup{padding:16px 0;border-bottom:1px solid #dadad6}
 #modes{display:flex;gap:5px}
-#modes button,#equipment button{height:38px;font-size:15px;padding:0 4px;border-radius:8px;background:transparent}
-#modes button[aria-pressed=true],#equipment button[aria-pressed=true]{background:#e8edff;border-color:#acbbff;color:#173fda}
+#modes button{height:38px;font-size:15px;padding:0 4px;border-radius:8px;background:transparent}
+#modes button[aria-pressed=true]{background:#e8edff;border-color:#acbbff;color:#173fda}
 #modes button:disabled{width:auto;padding:0 14px;opacity:1}
-#modeHint,#equipmentHint{font-size:14px;color:#606167;line-height:1.4;text-align:left;margin-top:9px}
-#equipment{margin-top:14px}
-#equipment strong{font-size:15px;font-weight:500;margin-right:6px}
+#modeHint{font-size:14px;color:#606167;line-height:1.4;text-align:left;margin-top:9px}
+#equipment{margin-top:18px}
+.powerHeading{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:#636369;margin-bottom:9px}
+.powerHeading strong{color:#191a1b;font-size:15px;font-weight:600}
+#powers{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+#powers button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;font-size:clamp(12px,3.35vw,14px);padding:0;height:72px;touch-action:manipulation}
+#powers svg{color:var(--icon);width:24px;height:24px}
+#powers button[aria-pressed=true]{color:#173fda;border-color:#214bff;background:#edf1ff;box-shadow:0 0 0 1px #214bff}
+#equipmentHint{min-height:52px;line-height:1.35}
+#equipmentHint span{padding-block:6px}
+@media(max-width:420px){
+  #powers{gap:4px}
+  #powers button{height:62px}
+  #equipmentHint{font-size:13px;min-height:65px}
+}
 #groups{margin-top:12px}
 #options{max-height:94svh;overscroll-behavior:contain}
 #room[data-phase=play] .urgent{color:#ce382b}
-#roundInfo{font-size:14px;color:#626269;margin-top:8px;overflow-wrap:anywhere}
+#roundInfo{display:grid;place-items:center;min-height:2.4em;font-size:14px;color:#626269;margin-top:8px;overflow-wrap:anywhere}
 #room[data-phase=play] h2{margin:0}
 #math.factor{font-size:clamp(21px,5.8vw,32px)}
 #math.factor input{width:7em}
-#battle{display:flex;gap:8px;align-items:center;justify-content:center;margin:0 auto 14px}
-#notice{font-size:14px;color:#214bff;overflow-wrap:anywhere}
+#battle{display:flex;flex-direction:row-reverse;gap:10px;align-items:center;justify-content:center;height:44px;margin:0 auto 14px}
+#notice{font-size:14px;color:#214bff;overflow-wrap:anywhere;text-align:left;flex:1;line-height:1.2;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#activate{display:flex;align-items:center;justify-content:center;gap:8px;min-width:132px}
+#activate span{color:inherit}
+#activate svg{width:18px;height:18px}
+#activate kbd{border:1px solid #ffffff70;background:#ffffff18;padding:2px 5px;border-radius:4px;font:500 12px Helvetica,Arial,sans-serif}
+#activate:disabled.active{color:#1241cf;background:#e3eaff}
+#room[data-phase=play] #scores{display:grid;grid-template-columns:minmax(0,1fr)}
+#room.keypad[data-phase=play]:not(.solo) #scores{grid-template-columns:repeat(2,minmax(0,1fr))}
+#room[data-phase=play] .playerName{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#question{flex:0 0 4.6em;text-align:right}
+#math.factor #question{flex-basis:3.8em}
+#math.wide #question{flex-basis:7.1em}
+#answer{font-variant-numeric:tabular-nums}
 #activate{background:#214bff;color:white;width:auto;font-size:15px;font-weight:500;height:42px;flex:none;padding:0 14px;border:0}
 #activate:disabled{background:#e8e8e4;color:#636369;opacity:1}
 #room[data-phase=play] .player{padding:10px 0}
@@ -173,7 +208,7 @@ dialog{padding:16px}
 #room.keypad #math{font-size:clamp(21px,6.1vw,32px);margin:14px auto}
 #room.keypad #battle{min-height:42px}
 #room.keypad #hint{margin:14px auto 6px;font-size:13px}
-#room.keypad #scores{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+#room.keypad #scores{gap:0 14px}
 #room.keypad .player{font-size:13px;gap:5px;min-width:0;padding:8px 0}
 #room.keypad .player i{width:18px;height:17px}
 #room.keypad .player b{font-size:15px;min-width:0}
@@ -181,13 +216,13 @@ dialog{padding:16px}
 #room:not([data-phase=lobby]) #actions:has(#start[hidden]){display:none}
 main:has(.keypad){padding:10px 0}
 @media(max-width:500px){
-  #modes button,#equipment button{font-size:14px}
+  #modes button{font-size:14px}
   #settings,#start{font-size:15px}
   #room[data-phase=lobby] .player{padding-block:10px;gap:7px}
   #room[data-phase=lobby] .player b{white-space:normal;text-align:right}
   #room #actions{margin-top:16px}
   #setup{padding:12px 0}
-  #modeHint,#equipmentHint,#notice{font-size:13px}
+  #modeHint,#notice{font-size:13px}
   #room.keypad .player time{white-space:nowrap}
   #options{padding:16px}
   #rules h2{font-size:36px;margin-bottom:8px}
@@ -199,12 +234,12 @@ main:has(.keypad){padding:10px 0}
   main:has(.keypad){width:94vw}
   #room.keypad #pad{grid-area:1/2/7/3}
   #room.keypad #math{font-size:3vw}
-  #room.keypad #scores{grid-template-columns:1fr}
+  #room.keypad[data-phase=play]:not(.solo) #scores{grid-template-columns:1fr}
 }
 #room.keypad #roundInfo{min-height:2.4em;display:grid;place-items:center;margin:0}
 #room.keypad #notice{font-size:12px;line-height:14px;max-height:42px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 #room.keypad #battle{height:42px}
-#room.keypad #activate{padding:0 10px;font-size:14px}
+#room.keypad #activate{padding:0 10px;font-size:14px;min-width:114px}
 #room.keypad #math{margin:6px auto 14px}
 #room.keypad .player time{color:#636574;font-size:11px}
 #room.keypad .player time+b{border-left:1px solid #d6d6d1;padding-left:6px}
@@ -212,6 +247,7 @@ main:has(.keypad){padding:10px 0}
 #room.keypad #math.factor #answer{width:7em}
 #room.keypad #math.factor{font-size:clamp(19px,5.8vw,31px)}
 #room.keypad #math.factor strong{white-space:nowrap}
+@media(max-width:355px){#activate{font-size:13px;gap:5px;padding:0 8px}#notice{font-size:12px}}
 #best{font:32px/1 pixel;color:#214bff}
 #history:not(:empty){display:flex;align-items:end;justify-content:center;gap:7px;margin:20px auto 0}
 #history div{width:30px;font-size:13px;color:#606167}

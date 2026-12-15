@@ -1,7 +1,8 @@
+import {matches,confirmed} from './answers.js'
 import {keypadPreference} from './keypad.js'
 
 const $=id=>document.getElementById(id)
-let peer,send,state,deadline,timeout
+let peer,send,state,deadline,timeout,preview
 const invite=new URLSearchParams(location.search).get('room')
 $('code').value=invite||''
 $('nickname').value=sessionStorage.nickname||''
@@ -39,13 +40,18 @@ function clearFeedback(form){
 }
 function feedback(field,message){
   const note=field===$('nickname')?$('nameError'):field===$('code')?$('codeError'):$('invalid')
+  mascot(note,message)
+  field.setAttribute('aria-invalid','true')
+  field.setAttribute('aria-describedby',note.id)
+  field.focus()
+}
+function mascot(note,message){
+  if(!message) return note.replaceChildren()
+  if(note.textContent===message && note.querySelector('svg')) return
   const bubble=document.createElement('span')
   bubble.textContent=message
   note.innerHTML='<svg viewBox="6 1 23 21" shape-rendering="crispEdges" aria-hidden="true"><use href="#runner"/></svg>'
   note.append(bubble)
-  field.setAttribute('aria-invalid','true')
-  field.setAttribute('aria-describedby',note.id)
-  field.focus()
 }
 $('entry').oninput=()=>{
   clearFeedback($('entry'))
@@ -57,13 +63,16 @@ function showMenu(message){
   const old=peer
   peer=null
   old?.close()
-  state=null
+  state=preview=null
   updatePad()
   $('home').hidden=false
   $('room').hidden=true
   $('options').close()
   $('colors').close()
-  $('error').textContent=message
+  mascot($('error'),message)
+  $('entry').removeAttribute('aria-busy')
+  $('create').textContent='Create room'
+  $('join').textContent='Join room'
   $('create').disabled=$('join').disabled=false
 }
 $('entry').onsubmit=e=>{
@@ -76,15 +85,17 @@ $('entry').onsubmit=e=>{
   if(!name) return feedback($('nickname'),'Pick a name to play!')
   if(!/^[A-Z]{5}$/.test(code)) return feedback($('code'),'Use 5 letters.')
   sessionStorage.nickname=name
-  connect(code,{name,create:!joining})
+  const saved=sessionStorage.getItem('zetaduel.color')
+  connect(code,{name,create:!joining,preferredColor:saved===null?null:Number(saved)})
 }
 function connect(code,hello){
   $('create').disabled=$('join').disabled=true
-  $('error').textContent='Connecting…'
+  $('entry').setAttribute('aria-busy','true')
+  $(hello.create?'create':'join').textContent='Connecting…'
   timeout=setTimeout(()=>showMenu('Could not connect. Check your network and try again.'),15000)
   const client=peer=new WebSocket(location.origin.replace(/^http/,'ws')+'/room/'+code)
   send=m=>client.send(JSON.stringify(m))
-  client.onopen=()=>send(hello)
+  client.onopen=()=>{if(peer===client) send(hello)}
   client.onmessage=e=>{if(peer===client) receive(e.data)}
   client.onclose=()=>{if(peer===client) showMenu('Disconnected. Please try again.')}
 }
@@ -98,7 +109,24 @@ const modes={
   relay:['Relay','Each solve sends a problem to the next rival. Clear incoming problems for no points. Highest score wins.'],
   primes:['Primes','Split each number into primes. For 12, type 2×2×3 in any order.']
 }
-const powers={time:['+10 seconds','Add 10 seconds to your clock.'],multiply:['Multiply','Send every rival a problem like 97 × 46.']}
+const powers={
+  time:{name:'Time',color:'#214bff',path:'M5 0h6v2H9v1h3v1h2v2h1v6h-1v2h-2v1H4v-1H2v-2H1V6h1V4h2V3h3V2H5zM5 5v1H4v1H3v4h1v1h1v1h6v-1h1v-1h1V7h-1V6h-1V5zM7 6h2v3h2v2H7z',
+    hint:'Add 10 seconds to your clock.',survival:'Add 10 seconds, up to the round limit.'},
+  multiply:{name:'Multiply',color:'#d44632',path:'M2 1h3v2h2v2h2V3h2V1h3v3h-1v2h-2v1h-1v2h1v1h2v2h1v3h-3v-2H9v-2H7v2H5v2H2v-3h1v-2h2V9h1V7H5V6H3V4H2z',
+    hint:'Give every unshielded rival a problem like 97 × 46 after their current one.'},
+  shield:{name:'Shield',color:'#008166',path:'M6 0h4v1h3v1h2v7h-1v2h-2v2h-2v2H9v1H7v-1H6v-2H4v-2H2V9H1V2h2V1h3zM8 3v10h1v-2h2V9h1V8h1V4h-3V3z',
+    hint:'Block new attacks for 15 seconds. Queued challenges stay.',
+    survival:'Block new attacks and time steals for 15 seconds. Your clock keeps ticking.'},
+  rush:{name:'Rush',color:'#c17600',path:'M7 0h7v2h-2v2h-2v2h4v2h-2v2h-2v2H8v2H6v2H4v-3h1v-3h1V9H2V7h1V5h1V3h2V1h1z',
+    hint:'Earn double points on your next 3 scoring solves within 12 seconds.',
+    survival:'Gain 6s per scoring solve for 12 seconds, up to 3 solves.'},
+  siphon:{name:'Siphon',color:'#853cdb',path:'M0 1h2v1h2v1h2v2h2v6H6v2H4v1H2v1H0v-4h2V9h2V7H2V5H0zM8 1h2v1h2v1h2v2h2v6h-2v2h-2v1h-2v1H8v-4h2V9h2V7h-2V5H8z',
+    hint:'Take up to 5s from the top unshielded scorer. They keep at least 1s.',
+    survival:'Take up to 5s from the longest unshielded clock. Leave at least 1s.'}
+}
+function powerIcon(power){
+  return `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${power.path}"/></svg>`
+}
 const keypad=keypadPreference(navigator,()=>localStorage)
 $('useKeypad').disabled=keypad.locked
 if(keypad.locked) $('keypadScope').textContent='Always on for mobile'
@@ -118,8 +146,14 @@ for(const [key,[name]] of Object.entries(modes)){
   }
   $('modes').append(button)
 }
-for(const button of document.querySelectorAll('[data-equip]')){
-  button.onclick=()=>send({equip:button.dataset.equip})
+for(const [key,power] of Object.entries(powers)){
+  const button=document.createElement('button')
+  button.dataset.equip=key
+  button.style.setProperty('--icon',power.color)
+  button.innerHTML=powerIcon(power)
+  button.append(power.name)
+  button.onclick=()=>send({equip:key})
+  $('powers').append(button)
 }
 const palette=[
   ['Blue','#214bff'],['Coral','#ff6047'],['Green','#009875'],['Gold','#e59b00'],
@@ -166,11 +200,33 @@ function setup(s,host){
     for(const button of document.querySelectorAll('[data-equip]')){
       button.setAttribute('aria-pressed',button.dataset.equip===s.ability)
     }
-    $('equipmentHint').textContent=powers[s.ability][1]+' Once per round.'
+    const power=powers[s.ability]
+    mascot($('equipmentHint'),mode==='survival' && power.survival || power.hint)
   }
 }
 function setClock(el,value){
   if(el.textContent!==value) el.textContent=value
+}
+function playerEffect(row,player){
+  const icon=row.querySelector('i')
+  const effect=player.effect
+  if(!effect){
+    icon.querySelector('.effect')?.remove()
+    return
+  }
+  let badge=icon.querySelector('.effect')
+  if(!badge){
+    const power=powers[effect.ability]
+    badge=document.createElement('span')
+    badge.className='effect'
+    badge.style.color=power.color
+    badge.title=power.name+' active'
+    badge.setAttribute('role','img')
+    badge.setAttribute('aria-label',badge.title)
+    badge.innerHTML=powerIcon(power)
+    icon.append(badge)
+  }
+  badge.dataset.expires=receivedAt+effect.left
 }
 function tick(){
   if(!state || !['play','count'].includes(state.phase)) return
@@ -182,9 +238,23 @@ function tick(){
   }
   setClock($('title'),me(state).out?'Time’s up':clock(remaining))
   $('title').classList.toggle('urgent',!me(state).out && remaining<=5000)
-  if(state.config.mode==='survival' && state.question && !state.source){
-    const streak=state.streak.filter(t=>t>now-receivedAt).length
-    $('roundInfo').textContent='Combo '+streak+'/3'+(state.pending?' · '+state.pending+' incoming':'')
+  if(state.question && state.config.abilities){
+    const elapsed=now-receivedAt
+    const effect=Math.ceil((state.effectLeft-elapsed)/1000)
+    const rush=state.ability==='rush'
+    const label=state.spent && effect>0?(rush?state.charges+' left · ':'')+effect+'s':
+      powers[state.ability].name+(state.spent?' · Used':'')
+    setClock($('powerName'),label)
+    $('activate').classList.toggle('active',effect>0)
+    const source=preview?preview.source:state.source
+    const incoming=Math.max(0,state.pending-(preview?.source?1:0))
+    const streak=state.streak.filter(t=>t>elapsed).length
+    const info=source?'Challenge from '+source+' · No points':
+      state.config.mode==='survival'?'Combo '+streak+'/3':'Relay'
+    setClock($('roundInfo'),info+(incoming?' · '+incoming+' incoming':''))
+  }
+  for(const badge of document.querySelectorAll('[data-expires]')){
+    if(now>=Number(badge.dataset.expires)) badge.remove()
   }
   for(const el of document.querySelectorAll('[data-clock]')){
     setClock(el,clock(Number(el.dataset.clock)-(now-receivedAt)))
@@ -208,9 +278,16 @@ function typeAnswer(raw){
   if(state?.phase!=='play' || !state.question) return
   const factor=state.question[1]==='factor'
   const value=factor?raw.replace(/[Xx* ·]/g,'×').replace(/[^0-9×]/g,''):raw.replace(/\D/g,'')
-  $('answer').value=value
-  if(!value) return
-  send({index:state.index,answer:factor?value.replaceAll('×','x'):Number(value)})
+  if($('answer').value!==value) $('answer').value=value
+  if(!value || preview || peer.readyState!==WebSocket.OPEN) return
+  const answer=factor?value.replaceAll('×','x'):Number(value)
+  if(!matches(state.question,answer)) return
+  send({index:state.index,answer})
+  if(state.preview){
+    preview={...state.preview,roundId:state.roundId,index:state.index+1}
+    displayQuestion(preview.question)
+    tick()
+  }
 }
 $('answer').oninput=e=>typeAnswer(e.target.value)
 function keypress(key){
@@ -241,35 +318,48 @@ document.addEventListener('keydown',e=>{
     focusAnswer()
   }
 })
+function displayQuestion(question){
+  $('question').textContent=(question[1]==='factor'?question[0]:question.join(' '))+' ='
+  $('answer').value=''
+  focusAnswer()
+}
+function notify(message){
+  clearTimeout(noticeTimer)
+  $('notice').textContent=message
+  if(message) noticeTimer=setTimeout(()=>$('notice').textContent='',2300)
+}
 function renderRound(s,previous){
-  const {mode}=s.config
-  const abilities=s.config.abilities && !s.solo
   const factor=s.question?.[1]==='factor'
   const active=s.phase==='play' && !!s.question
-  $('math').hidden=!active
-  $('math').classList.toggle('factor',factor)
-  $('roundInfo').hidden=s.phase!=='play'
-  $('battle').hidden=!active || (!abilities && !['relay','survival'].includes(mode))
-  $('activate').hidden=!abilities || !active
-  $('activate').disabled=s.spent
-  $('activate').textContent=powers[s.ability][0]+(s.spent?' · Used':keypad.enabled?'':'  [A]')
-  $('extra').textContent=factor?'×':'C'
-  $('extra').setAttribute('aria-label',factor?'Multiply':'Clear')
-  $('roundInfo').textContent=!active?'Watching the remaining players':s.source?
-    'Challenge from '+s.source+' · No points':factor?'Prime factors · Use × or *':modes[mode][0]
-  if(s.pending && active) $('roundInfo').textContent+=' · '+s.pending+' incoming'
-  if(s.notice?.at!==previous?.notice?.at || s.phase!==previous?.phase){
-    clearTimeout(noticeTimer)
-    $('notice').textContent=s.notice?.text||''
-    noticeTimer=setTimeout(()=>$('notice').textContent='',2200)
-  }
-  updatePad()
-  if(active && (previous?.phase!=='play' || previous.index!==s.index)){
-    $('question').textContent=factor?s.question[0]+' =':s.question.join(' ')+' ='
-    $('answer').value=''
+  const abilities=active && s.config.abilities
+  const changed=previous?.phase!==s.phase || !!previous?.question!==active
+  if(changed){
+    $('math').hidden=!active
+    $('math').classList.toggle('factor',factor)
+    const wide=s.config.ranges.some((range,i)=>range[1]>(i?12:100) || range[3]>100)
+    $('math').classList.toggle('wide',!factor && wide)
+    $('roundInfo').hidden=s.phase!=='play'
+    $('battle').hidden=$('activate').hidden=!abilities
+    if(abilities) $('powerIcon').innerHTML=powerIcon(powers[s.ability])
+    $('extra').textContent=factor?'×':'C'
+    $('extra').setAttribute('aria-label',factor?'Multiply':'Clear')
+    $('roundInfo').textContent=!active?'Watching the remaining players':factor?'Prime factors · Use × or *':modes[s.config.mode][0]
     $('answer').maxLength=factor?11:6
     $('answer').inputMode=factor?'text':'numeric'
-    focusAnswer()
+    updatePad()
+  }
+  if(abilities && (changed || s.spent!==previous.spent)){
+    $('activate').disabled=s.spent
+    $('hotkey').hidden=s.spent || keypad.enabled
+    $('activate').setAttribute('aria-label',s.spent?powers[s.ability].name+' used':'Use '+powers[s.ability].name)
+  }
+  if(s.notice?.at!==previous?.notice?.at || changed) notify(s.notice?.text||'')
+  if(!active) preview=null
+  else if(changed || previous.index!==s.index){
+    const keep=confirmed(preview,s)
+    preview=null
+    if(!keep) displayQuestion(s.question)
+    else if($('answer').value) typeAnswer($('answer').value)
   }
 }
 function soloResults(s){
@@ -288,8 +378,10 @@ function soloResults(s){
       record.best=Math.max(record.best,score)
       localStorage.setItem(key,JSON.stringify(record))
     }
-    $('best').textContent=record.recent.find(item=>item.id===s.roundId)?.newBest?
-      'New personal best!':'Personal best · '+record.best
+    const newBest=record.recent.find(item=>item.id===s.roundId)?.newBest
+    $('best').classList.toggle('feedback',!!newBest)
+    if(newBest) mascot($('best'),'New personal best!')
+    else $('best').textContent='Personal best · '+record.best
     const recent=record.recent.slice().reverse()
     if(recent.length>1){
       for(const item of recent){
@@ -306,11 +398,13 @@ function soloResults(s){
 }
 function receive(raw){
   const s=JSON.parse(raw)
+  if(s.feedback) return notify(s.feedback)
   if(s.error){
     sessionStorage.removeItem('seat')
     return showMenu(s.error)
   }
-  sessionStorage.seat=JSON.stringify({code:s.code,token:s.token})
+  if(state?.token!==s.token) sessionStorage.seat=JSON.stringify({code:s.code,token:s.token})
+  if(!state || me(state).color!==me(s).color) sessionStorage.setItem('zetaduel.color',me(s).color)
   clearTimeout(timeout)
   const host=s.players[0].id===s.you
   const lobby=s.phase==='lobby', play=s.phase==='play',done=s.phase==='done'
@@ -322,6 +416,25 @@ function receive(raw){
   state=s
   receivedAt=performance.now()
   deadline=receivedAt+s.left
+  if(play && previous?.phase==='play'){
+    renderRound(s,previous)
+    // Most messages only change scores and clocks. Keep the input and SVGs mounted.
+    if(s.players.length===previous.players.length && s.players.every((p,i)=>{
+      const old=previous.players[i]
+      return old.id===p.id && old.offline===p.offline && old.out===p.out
+    })){
+      for(const [order,p] of sorted.entries()){
+        const row=$('player-'+p.id)
+        if(!p.offline) setClock(row.querySelector('b'),String(p.score))
+        if(s.config.abilities) playerEffect(row,p)
+        if(row.style.order!==String(order)) row.style.order=order
+        const timer=row.querySelector('[data-clock]')
+        if(timer) timer.dataset.clock=p.left
+      }
+      tick()
+      return
+    }
+  }
   $('home').hidden=true
   $('room').hidden=false
   $('copy').hidden=!lobby
@@ -349,7 +462,7 @@ function receive(raw){
   $('title').classList.remove('urgent')
   if(lobby) $('title').textContent=s.code
   if(done) $('title').textContent=!winners.length?'Game over':winners.length>1?'Tie game!':winners[0].name+' wins!'
-  renderRound(s,previous)
+  if(!play || previous?.phase!=='play') renderRound(s,previous)
   $('hint').hidden=lobby || (play && s.solo)
   $('hint').textContent=done?'Final scores':play?'Live scores':'Get ready'
   if(done && s.solo) soloResults(s)
@@ -358,6 +471,7 @@ function receive(raw){
   $('scores').replaceChildren(...sorted.map(p=>{
     const row=document.createElement('div')
     row.className='player'
+    row.id='player-'+p.id
     const canChoose=lobby && p.id===s.you
     const icon=document.createElement(canChoose?'button':'i'),score=document.createElement('b')
     drawBlob(icon,p.color??p.id)
@@ -371,6 +485,7 @@ function receive(raw){
     label.className='playerName'
     label.textContent=play && s.solo?'Score':p.name+(p.id===s.you?' (you)':'')
     row.append(icon,label)
+    if(play && p.effect) playerEffect(row,p)
     if(lobby && p===s.players[0]){
       score.textContent=p.offline?'Reconnecting…':'Host'
       row.append(score)
@@ -473,7 +588,7 @@ function showStars(count){
   if(!Number.isSafeInteger(count) || count<0) return
   const formatted=count.toLocaleString()
   $('starCount').textContent=formatted
-  $('stars').hidden=false
+  $('stars').classList.remove('pending')
   $('stars').closest('a').setAttribute('aria-label',
     'View ZetaDuel on GitHub, '+formatted+(count===1?' star':' stars'))
 }
