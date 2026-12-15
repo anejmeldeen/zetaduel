@@ -1,20 +1,39 @@
 function randomInt(min,max){
   return min+Math.floor(Math.random()*(max-min))
 }
-function problem(){
-  const op=randomInt(0,4)
-  const a=randomInt(2,op<2?101:13), b=randomInt(2,op<2?101:21)
+export const defaults={ops:[0,1,2,3],ranges:[[2,100,2,100],[2,12,2,100]],shared:false,seconds:120}
+
+export function valid(config){
+  const {ops,ranges,seconds}=config||{}
+  return typeof config?.shared==="boolean" && Array.isArray(ops) && ops.length>0 && ops.length<=4 &&
+    new Set(ops).size===ops.length && ops.every(op=>[0,1,2,3].includes(op)) &&
+    Array.isArray(ranges) && ranges.length===2 && ranges.every((r,i)=>
+      Array.isArray(r) && r.length===4 &&
+      r.every(n=>Number.isInteger(n) && n>=0 && n<=999) &&
+      r[0]<=r[1] && r[2]<=r[3] && !(i===1 && ops.includes(3) && r[1]===0)) &&
+    [30,60,120,180,300,600].includes(seconds)
+}
+
+export function problem({ops,ranges}){
+  const op=ops[randomInt(0,ops.length)]
+  const [lo,hi,min,max]=ranges[op<2?0:1]
+  const a=randomInt(op===3?Math.max(1,lo):lo,hi+1)
+  const b=randomInt(min,max+1)
   return [[a,'+',b,a+b],[a+b,'−',b,a],[a,'×',b,a*b],[a*b,'÷',a,b]][op]
 }
 
-export function hostGame(code,duration=120000,countdown=3000){
+export function hostGame(code,duration=null,countdown=3000){
   const room={code,members:[],phase:'lobby',until:0}
+  function next(p){
+    if(!room.config.shared) return problem(room.config)
+    return room.deck[p.score]??=problem(room.config)
+  }
   function broadcast(room){
     const players=room.members.map(({id,name,score})=>({id,name,score}))
     for(const p of room.members){
-      const q=room.phase==='play' ? (p.question??=problem()) : null
+      const q=room.phase==='play' ? (p.question??=next(p)) : null
       p.send(JSON.stringify({players,code:room.code,phase:room.phase,you:p.id,
-        left:room.until-Date.now(),question:q?.slice(0,3)}))
+        config:room.config,left:room.until-Date.now(),question:q?.slice(0,3)}))
     }
   }
   function finish(room){
@@ -36,19 +55,31 @@ export function hostGame(code,duration=120000,countdown=3000){
         if(room.phase!=='lobby') return error('This match has already started.')
         if(room.members.length>=8) return error('Room full. Try another code.')
         if(room.members.some(x=>x.name.toLowerCase()===name.toLowerCase())) return error('That name is taken.')
+        if(m.create){
+          room.config=defaults
+          if(!valid(room.config)) return error('Check your game settings.')
+        }
         joined=true
         p.id=Array.from({length:8},(_,i)=>i).find(i=>!room.members.some(x=>x.id===i))
         p.name=name
         p.score=0
         room.members.push(p)
-      }else if(m.start && p===room.members[0] && room.members.length>=2 && ['lobby','done'].includes(room.phase)){
+      }else if(m.continue && room.phase==='done'){
+        room.phase='lobby'
+        room.members.forEach(x=>x.score=0)
+      }else if(m.config && p===room.members[0] && room.phase==='lobby'){
+        if(!valid(m.config)) return
+        room.config=m.config
+      }else if(m.start && p===room.members[0] && room.members.length>=2 && room.phase==='lobby'){
         room.members.forEach(x=>{x.score=0; x.question=null})
+        room.deck=[]
         room.phase='count'
         room.until=Date.now()+countdown
         room.timer=setTimeout(()=>{
           room.phase='play'
-          room.until=Date.now()+duration
-          room.timer=setTimeout(()=>finish(room),duration)
+          const ms=duration??room.config.seconds*1000
+          room.until=Date.now()+ms
+          room.timer=setTimeout(()=>finish(room),ms)
           broadcast(room)
         },countdown)
       }else if(room.phase==='play' && Date.now()<room.until && m.index===p.score && m.answer===p.question[3]){
@@ -64,11 +95,6 @@ export function hostGame(code,duration=120000,countdown=3000){
         clearTimeout(room.timer)
         room.phase="lobby"
         return
-      }
-      if(room.members.length===1 && room.phase==="done"){
-        clearTimeout(room.timer)
-        room.phase='lobby'
-        room.members[0].score=0
       }
       broadcast(room)
     })

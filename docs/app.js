@@ -4,7 +4,7 @@ const invite=new URLSearchParams(location.search).get('room')
 $('code').value=invite||''
 $('nickname').value=sessionStorage.nickname||''
 $('leave').onclick=()=>location.assign(location.pathname)
-$('start').onclick=()=>send({start:true})
+$('start').onclick=()=>send(state.phase==='done'?{continue:true}:{start:true})
 $('copy').onclick=async()=>{
   const link=location.origin+location.pathname+'?room='+state.code
   try{
@@ -44,7 +44,7 @@ $('entry').onsubmit=e=>{
 $('code').onkeydown=e=>{
   if(e.key==='Enter'){e.preventDefault();$('join').click()}
 }
-if(invite) $('nickname').onkeydown=$('code').onkeydown
+$('nickname').onkeydown=e=>{if($('code').value) $('code').onkeydown(e)}
 function tick(){
   if(!state || !['play','count'].includes(state.phase)) return
   const t=Math.max(0,Math.ceil((deadline-performance.now())/1000))
@@ -64,10 +64,14 @@ function receive(raw){
   deadline=performance.now()+s.left
   $('home').hidden=true
   $('room').hidden=false
-  $('copy').hidden=!lobby
-  $('start').hidden=!host || !(lobby||done)
-  $('start').disabled=s.players.length<2
-  $('start').textContent=done?'Play again':'Start match'
+  $('tools').hidden=!lobby
+  $('settings').hidden=!host
+  $('leave').hidden=!lobby
+  $('room').dataset.phase=s.phase
+  if(!lobby) $('options').close()
+  $('start').hidden=!done && !(host && lobby)
+  $('start').disabled=!done && s.players.length<2
+  $('start').textContent=done?'Continue':'Start match'
   $('math').hidden=!play
   if(lobby) $('title').textContent='Room '+s.code
   if(done) $('title').textContent=winners.length>1?'Tie game!':winners[0].name+' wins!'
@@ -77,7 +81,8 @@ function receive(raw){
     $('answer').value=''
     $('answer').focus()
   }
-  $('hint').textContent=lobby?s.players.length+'/8 players · '+(host?'Share the code to invite friends':'Waiting for host'):done?'Final scores':play?'Live scores':'Get ready'
+  const rules=s.config.ops.map(i=>['+','−','×','÷'][i]).join(' ')
+  $('hint').textContent=lobby?s.players.length+'/8 players · '+s.config.seconds+'s · '+rules+' · '+(s.config.shared?'Same questions':'Random questions')+' · '+(host?'Share the code to invite friends':'Waiting for host'):done?'Final scores':play?'Live scores':'Get ready'
   $('scores').replaceChildren(...sorted.map(p=>{
     const row=document.createElement('div')
     row.className='player'
@@ -91,4 +96,34 @@ function receive(raw){
 $('answer').oninput=e=>{
   const value=e.target.value=e.target.value.replace(/\D/g,'')
   if(value && state?.phase==='play') send({index:state.players.find(p=>p.id===state.you).score,answer:Number(value)})
+}
+
+const defaults={ops:[0,1,2,3],ranges:[[2,100,2,100],[2,12,2,100]],seconds:120,shared:false}
+
+const labels=['Addition','Subtraction','Multiplication','Division']
+function edit(value){
+  $('invalid').textContent=''
+  $('seconds').value=value.seconds
+  $('shared').checked=value.shared
+  $('groups').innerHTML=value.ranges.map((range,i)=>{
+    const toggle=op=>`<label><input type="checkbox" value="${op}" ${value.ops.includes(op)?'checked':''}>${labels[op]}</label>`
+    const fields=range.map((n,j)=>`<input aria-label="${labels[i*2]} ${j<2?'first':'second'} ${j%2?'maximum':'minimum'}" type="number" min="0" max="999" required value="${n}">`)
+    return `<div class="group"><div class="toggles">${toggle(i*2)}${toggle(i*2+1)}</div>
+      <div class="ranges">${fields[0]}–${fields[1]}<span>${i?'×':'+'}</span>${fields[2]}–${fields[3]}</div>
+      <div class="note">${i?'Division reverses the product.':'Subtraction reverses the sum.'}</div></div>`
+  }).join('')
+}
+$('settings').onclick=()=>{edit(state.config);$('options').showModal()}
+$('cancel').onclick=()=>$('options').close()
+$('reset').onclick=()=>edit(defaults)
+$('rules').onsubmit=e=>{
+  e.preventDefault()
+  const ops=[...document.querySelectorAll('#groups :checked')].map(el=>+el.value)
+  const ranges=[...document.querySelectorAll('.ranges')].map(group=>[...group.querySelectorAll('input')].map(el=>+el.value))
+  const seconds=+$('seconds').value
+  if(!ops.length) return $('invalid').textContent='Choose at least one operation.'
+  if(ranges.some(([a,b,c,d])=>a>b || c>d)) return $('invalid').textContent='Each minimum must be at most its maximum.'
+  if(ops.includes(3) && !ranges[1][1]) return $('invalid').textContent='Division needs a nonzero first factor.'
+  send({config:{ops,ranges,seconds,shared:$('shared').checked}})
+  $('options').close()
 }

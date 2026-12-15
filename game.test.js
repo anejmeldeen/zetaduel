@@ -37,3 +37,37 @@ test('eight players, independent progress, host exit and deadline',async t=>{
   assert.equal(b.state.phase,'done')
   assert.equal(b.state.players[1].score,0)
 })
+
+test('custom ranges, shared sequence, and guest returning everyone to lobby',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date']})
+  const add=hostGame('BCDEF')
+  const [a,b]=['One','Two'].map((name,i)=>{
+    const p=new EventEmitter()
+    p.send=data=>p.state=JSON.parse(data)
+    p.post=m=>p.emit('data',JSON.stringify(m))
+    add(p)
+    p.post({name,create:i===0})
+    return p
+  })
+  const config={seconds:30,ops:[3],shared:true,ranges:[[2,10,2,10],[5,5,6,6]]}
+  b.post({config})
+  assert.equal(a.state.config.seconds,120)
+  a.post({config})
+  a.post({start:true})
+  t.mock.timers.tick(3000)
+  assert.deepEqual(a.state.question,[30,'÷',5])
+  assert.deepEqual(a.state.question,b.state.question)
+  b.post({index:0,answer:6})
+  assert.equal(a.state.players[1].score,1)
+  t.mock.timers.tick(29999)
+  assert.equal(a.state.phase,'play')
+  t.mock.timers.tick(1)
+  assert.equal(b.state.phase,'done')
+  b.post({continue:true})
+  for(const p of [a,b]){
+    assert.equal(p.state.phase,'lobby')
+    assert.equal(p.state.code,'BCDEF')
+    assert.equal(p.state.players[1].score,0)
+    assert.deepEqual(p.state.config,config)
+  }
+})

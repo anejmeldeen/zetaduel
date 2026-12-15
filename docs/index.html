@@ -10,23 +10,37 @@
 <use href="#runner" color="#214bff"/><use href="#runner" transform="translate(80 0) scale(-1 1)" color="#ff6047"/>
 <path fill="#ffb400" d="M40 1h6l-6 8h5L35 21l3-9h-4z"/></svg></div>
 <h1>Zeta<span>Duel</span></h1>
-<p>2–8 players · 2 minutes · Most correct wins</p>
 <form id="entry">
 <input id="nickname" placeholder="Your name" aria-label="Your name" maxlength="16" required autocomplete="off">
-<button id="create">Create room</button>
-<div class="line"><input id="code" placeholder="Room code" aria-label="Room code" maxlength="5" autocomplete="off"><button id="join">Join room</button></div>
+<div class="choices">
+<div><h3>Host a game</h3>
+<button id="create">Create room</button></div>
+<div><h3>Have a code?</h3>
+<input id="code" placeholder="Room code" aria-label="Room code" maxlength="5" autocomplete="off">
+<button id="join">Join room</button></div>
+</div>
 </form>
 <small id="error" role="status"></small>
-<details><summary>How to play</summary>Share your room code. Each player gets random problems. Type the correct answer to advance instantly. Each one earns a point. Ties share the win.</details>
 </section>
 <section id="room" hidden>
-<header>Zeta<span>Duel</span><button id="leave">Leave</button></header>
+<header>Zeta<span>Duel</span><button id="leave">Exit lobby</button></header>
 <h2 id="title"></h2>
-<button id="copy">Copy invite link</button>
-<div id="math" hidden><strong id="question"></strong> <input id="answer" aria-label="Answer" inputmode="numeric" maxlength="4" autocomplete="off"></div>
+<div class="line" id="tools"><button id="copy">Copy invite link</button><button type="button" id="settings">Game settings</button></div>
+<div id="math" hidden><strong id="question"></strong> <input id="answer" aria-label="Answer" inputmode="numeric" maxlength="6" autocomplete="off"></div>
 <p id="hint"></p>
 <div id="scores"></div>
 <button id="start">Start match</button>
 </section></main>
+<dialog id="options">
+<form id="rules">
+<h2>Game settings</h2>
+<div id="groups"></div>
+<label class="shared"><input id="shared" type="checkbox">Same questions</label>
+<div class="note">Everyone gets the same sequence at their own pace.</div>
+<label class="duration">Duration<select id="seconds">
+<option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="180">3 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option></select></label>
+<small role="alert" id="invalid"></small>
+<div class="line"><button type="button" id="reset">Reset</button><button type="button" id="cancel">Cancel</button><button id="save">Save</button></div>
+</form></dialog>
 <script src="app.js"></script>
 </body></html>
