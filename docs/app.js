@@ -81,8 +81,8 @@ function receive(raw){
     $('answer').value=''
     $('answer').focus()
   }
-  const rules=s.config.ops.map(i=>['+','−','×','÷'][i]).join(' ')
-  $('hint').textContent=lobby?s.players.length+'/8 players · '+s.config.seconds+'s · '+rules+' · '+(s.config.shared?'Same questions':'Random questions')+' · '+(host?'Share the code to invite friends':'Waiting for host'):done?'Final scores':play?'Live scores':'Get ready'
+  $('hint').hidden=lobby
+  $('hint').textContent=done?'Final scores':play?'Live scores':'Get ready'
   $('scores').replaceChildren(...sorted.map(p=>{
     const row=document.createElement('div')
     row.className='player'
