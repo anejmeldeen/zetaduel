@@ -145,3 +145,25 @@ if(sessionStorage.seat && performance.getEntriesByType('navigation')[0]?.type===
   $('home').hidden=true
   connect(code,{resume:token})
 }
+
+async function updateStars(){
+  if(document.hidden || $('home').hidden) return
+  try{
+    const response=await fetch('https://api.github.com/repos/anejmeldeen/zetaduel',{
+      referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000)
+    })
+    if(!response.ok) return
+    const {stargazers_count:count}=await response.json()
+    if(!Number.isSafeInteger(count) || count<0) return
+    const formatted=count.toLocaleString()
+    $('starCount').textContent=formatted
+    $('stars').hidden=false
+    $('stars').closest('a').setAttribute('aria-label',
+      'View ZetaDuel on GitHub, '+formatted+(count===1?' star':' stars'))
+  }catch{
+    // Leave the link usable and keep the last count if GitHub is unavailable.
+  }
+}
+updateStars()
+setInterval(updateStars,90000)
+document.addEventListener('visibilitychange',updateStars)

@@ -100,4 +100,6 @@ dialog{padding:16px}
 #leave:hover{color:#ac3420}
 .github{display:inline-flex;align-items:center;gap:7px;color:#57585f;font:23px/1 pixel;text-decoration:none;padding:8px 10px}
 .github:hover,.github:focus-visible{color:#214bff}
+#stars{display:inline-flex;align-items:center;gap:5px;padding-right:11px;margin-right:4px;border-right:1px solid #dadad6}
+#stars,#starCount{color:inherit}
 #room[data-phase=lobby] #invite{border-top:0}
