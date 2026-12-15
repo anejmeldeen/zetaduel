@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ZetaDuel</title>
+<link rel="stylesheet" href="style.css">
+<body>
+<main>
+<section id="home">
+<div id="art" aria-hidden="true"><svg viewBox="0 0 80 22" shape-rendering="crispEdges">
+<defs><g id="runner"><path fill="currentColor" d="M10 4h3V2h10v2h3v3h2v9h-3v2h-3v3h-5v-3h-5v2H7v-4h3v-2H7V8h3zM0 7h5v1H0zm2 4h3v1H2z"/><path fill="white" d="M16 7h4v6h-4zm7 0h4v6h-4z"/><path d="M18 9h2v4h-2zm7 0h2v4h-2z"/></g></defs>
+<use href="#runner" color="#214bff"/><use href="#runner" transform="translate(80 0) scale(-1 1)" color="#ff6047"/>
+<path fill="#ffb400" d="M40 1h6l-6 8h5L35 21l3-9h-4z"/></svg></div>
+<h1>Zeta<span>Duel</span></h1>
+<p>2–8 players · 2 minutes · Most correct wins</p>
+<form id="entry">
+<input id="nickname" placeholder="Your name" aria-label="Your name" maxlength="16" required autocomplete="off">
+<button id="create">Create room</button>
+<div class="line"><input id="code" placeholder="Room code" aria-label="Room code" maxlength="5" autocomplete="off"><button id="join">Join room</button></div>
+</form>
+<small id="error" role="status"></small>
+<details><summary>How to play</summary>Share your room code. Everyone gets the same problems in order. Type the correct answer to advance instantly. Each one earns a point. Ties share the win.</details>
+</section>
+<section id="room" hidden>
+<header>Zeta<span>Duel</span><button id="leave">Leave</button></header>
+<h2 id="title"></h2>
+<button id="copy">Copy invite link</button>
+<div id="math" hidden><strong id="question"></strong> <input id="answer" aria-label="Answer" inputmode="numeric" maxlength="4" autocomplete="off"></div>
+<p id="hint"></p>
+<div id="scores"></div>
+<button id="start">Start match</button>
+</section></main>
+<script src="app.js"></script>
+</body></html>
