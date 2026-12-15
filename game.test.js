@@ -141,7 +141,7 @@ test('Relay rotates recipients and never bounces a challenge or awards a point f
   assert.equal(a.state.pending,0)
 })
 test('Multiply reaches all rivals once and survives a reconnect without interrupting an answer',t=>{
-  const {players:[a,b,c],connect}=match(t,'classic')
+  const {players:[a,b,c],connect}=match(t,'survival')
   a.post({activate:true})
   a.post({activate:true})
   assert.equal(a.state.spent,true)
@@ -162,7 +162,7 @@ test('Multiply reaches all rivals once and survives a reconnect without interrup
   assert.deepEqual(back.state.question,[2,'+',3])
 })
 test('Time boost extends only one clock, expiring players spectate and cannot score',t=>{
-  const {players:[a,b,c],advance}=match(t,'classic')
+  const {players:[a,b,c],advance}=match(t,'relay')
   b.post({activate:true})
   b.post({activate:true})
   assert.equal(b.state.left,40000)
@@ -262,3 +262,75 @@ for(const mode of ['classic','primes']){
     assert.equal(a.state.canStart,true)
   })
 }
+
+test('leaving a running game removes the seat immediately and transfers host control',t=>{
+  const {players:[a,b,c],advance}=match(t,'classic',false)
+  a.post({exit:true})
+  a.emit('close')
+  assert.deepEqual(b.state.players.map(p=>p.id),[1,2])
+  b.answer(5)
+  assert.equal(c.state.players[0].score,1)
+  advance(30000)
+  c.post({continue:true})
+  c.post({config:{mode:'relay'}})
+  assert.equal(b.state.config.mode,'classic')
+  b.post({config:{mode:'relay'}})
+  assert.equal(c.state.config.mode,'relay')
+})
+
+test('Main menu during countdown releases the guest without waiting for expiry',t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date']})
+  const add=hostGame('EARLY')
+  const [a,b]=['One','Two'].map((name,i)=>{
+    const p=new EventEmitter()
+    p.send=data=>p.state=JSON.parse(data)
+    p.post=m=>p.emit('data',JSON.stringify(m))
+    add(p)
+    p.post({name,create:i===0})
+    return p
+  })
+  b.post({ready:true})
+  a.post({start:true})
+  b.post({exit:true})
+  assert.equal(a.state.players.length,1)
+  a.post({exit:true})
+  t.mock.timers.tick(3000)
+  assert.equal(a.state.phase,'count')
+})
+
+test('room color choices are unique, reserved on reconnect and released on exit',t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date']})
+  const add=hostGame('PAINT')
+  function connect(message){
+    const p=new EventEmitter()
+    p.send=data=>p.state=JSON.parse(data)
+    p.post=m=>p.emit('data',JSON.stringify(m))
+    add(p)
+    p.post(message)
+    return p
+  }
+  const host=connect({name:'Blue',create:true})
+  const guest=connect({name:'Red'})
+  guest.post({color:4})
+  host.post({color:4})
+  host.post({color:9})
+  assert.deepEqual(host.state.players.map(p=>p.color),[0,4])
+  guest.emit('close')
+  host.post({color:4})
+  const back=connect({resume:guest.state.token})
+  assert.deepEqual(back.state.players.map(p=>p.color),[0,4])
+  back.post({exit:true})
+  host.post({color:4})
+  assert.equal(host.state.players[0].color,4)
+})
+
+test('abilities are determined solely by the mode',t=>{
+  const {players:[a,b]}=match(t,'classic',true,2)
+  assert.equal(a.state.config.abilities,false)
+  b.post({activate:true})
+  assert.equal(b.state.spent,false)
+  a.post({activate:true})
+  assert.equal(b.state.pending,0)
+  b.post({exit:true})
+  a.post({exit:true})
+})

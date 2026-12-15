@@ -37,6 +37,9 @@ function correct(question,answer){
 
 export function hostGame(code,duration=null,countdown=3000){
   const room={code,members:[],phase:'lobby',until:0}
+  function availableColor(color){
+    return Number.isInteger(color) && color>=0 && color<8 && !room.members.some(p=>p.color===color)
+  }
   function canStart(){
     const enough=room.members.length>=2 || ['classic','primes'].includes(room.config.mode)
     return room.phase==='lobby' && enough &&
@@ -58,8 +61,8 @@ export function hostGame(code,duration=null,countdown=3000){
   }
   function broadcast(){
     const now=Date.now()
-    const players=room.members.map(({id,name,score,offline,ready,out,until})=>({
-      id,name,score,offline,ready,out,left:Math.max(0,until-now)
+    const players=room.members.map(({id,color,name,score,offline,ready,out,until})=>({
+      id,color,name,score,offline,ready,out,left:Math.max(0,until-now)
     }))
     for(const p of room.members){
       if(p.offline) continue
@@ -182,7 +185,7 @@ export function hostGame(code,duration=null,countdown=3000){
         if(index<0) return error('Your seat expired. Join a new room.')
         const old=room.members[index]
         clearTimeout(old.expiry)
-        for(const key of ['id','name','score','question','token','queue','source','index',
+        for(const key of ['id','color','name','score','question','token','queue','source','index',
           'ability','spent','until','out','streak','target']) p[key]=old[key]
         room.members[index]=p
         joined=true
@@ -202,12 +205,13 @@ export function hostGame(code,duration=null,countdown=3000){
         }
         joined=true
         p.id=Array.from({length:8},(_,i)=>i).find(i=>!room.members.some(x=>x.id===i))
+        p.color=Array.from({length:8},(_,i)=>i).find(availableColor)
         p.token=crypto.randomUUID()
         p.name=name
         p.score=0
         room.members.push(p)
       }else if(!room.members.includes(p)) return
-      else if(m.exit && room.phase==='lobby'){
+      else if(m.exit && room.phase!=='done'){
         remove()
         return
       }else if(m.replay && room.solo && room.phase==='done'){
@@ -218,12 +222,15 @@ export function hostGame(code,duration=null,countdown=3000){
         room.members.forEach(reset)
         room.notice=null
         room.winners=[]
+      }else if(room.phase==='lobby' && availableColor(m.color)){
+        p.color=m.color
       }else if(room.phase==='lobby' && room.config.abilities && ['time','multiply'].includes(m.equip)){
         p.ability=m.equip
       }else if(typeof m.ready==='boolean' && room.phase==='lobby' && p!==room.members[0]){
         p.ready=m.ready
       }else if(m.config && p===room.members[0] && room.phase==='lobby'){
         m.config={...defaults,...m.config}
+        m.config.abilities=['survival','relay'].includes(m.config.mode)
         if(!valid(m.config)) return
         const previous=room.config
         if(previous.mode===m.config.mode && previous.abilities===m.config.abilities && previous.seconds===m.config.seconds && previous.shared===m.config.shared &&

@@ -1,6 +1,11 @@
 {
   "name":"zetaduel",
   "main":"worker.js",
+  "workers_dev":true,
+  "routes":[
+    {"pattern":"zetaduel.com","custom_domain":true},
+    {"pattern":"www.zetaduel.com","custom_domain":true}
+  ],
   "compatibility_date":"2026-06-01",
   "assets":{"directory":"./docs"},
   "durable_objects":{"bindings":[{"name":"ROOMS","class_name":"Room"}]},

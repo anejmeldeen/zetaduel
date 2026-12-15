@@ -52,6 +52,15 @@ dialog{background:#fafaf7;border:0;border-radius:18px;padding:26px;width:min(94v
 dialog::backdrop{background:#12142055}
 #rules{max-width:none}
 #rules h2{font-size:42px}
+#keypadSetting{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;margin-bottom:8px}
+#keypadScope{margin-left:auto;color:#616167;font-size:13px}
+#keypadSetting:has(:disabled),#rules #useKeypad:disabled{cursor:default}
+#rules #useKeypad:disabled{opacity:.65}
+#roomSettings{margin:0;padding:0;border:0;min-width:0}
+#roomScope{padding:4px 0 12px;font-size:14px;color:#214bff;font-weight:500}
+#roomSettings:disabled :is(input,label){cursor:default}
+#roomSettings:disabled input:not([type=radio]){opacity:1}
+#roomSettings:disabled .ranges input{background:#f0f0ed;color:#38383e;-webkit-text-fill-color:currentColor}
 .group,.duration{border-top:1px solid #dadad6;padding:17px 0}
 .toggles,.ranges,.toggles label{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .toggles label{font-size:15px;cursor:pointer}
@@ -103,7 +112,7 @@ dialog{padding:16px}
 #room[data-phase=lobby] #invite{display:flex;align-items:center;justify-content:space-between;text-align:left;border-block:1px solid #dadad6;padding:18px 0;background:radial-gradient(#dededb .8px,transparent 1px) center/15px 15px}
 .caption{display:none}
 [data-phase=lobby] .caption{display:block;font:500 13px Helvetica,Arial,sans-serif;color:#616167}
-#room[data-phase=lobby] h2{font:46px/.95 pixel;letter-spacing:.03em;margin:2px 0 0}
+#room[data-phase=lobby] h2{font:46px/.95 pixel;letter-spacing:.03em;margin:2px 0 0;padding-inline:3px;overflow:clip}
 #copy{background:#fff;font-weight:500}
 #room .player{border-top:0;border-bottom:1px solid #dededb;padding:17px 0;gap:12px;font-size:17px;font-weight:500}
 .player i{width:29px;height:27px;position:relative}
@@ -141,7 +150,6 @@ dialog{padding:16px}
 #modeHint,#equipmentHint{font-size:14px;color:#606167;line-height:1.4;text-align:left;margin-top:9px}
 #equipment{margin-top:14px}
 #equipment strong{font-size:15px;font-weight:500;margin-right:6px}
-#abilities{flex:none}
 #groups{margin-top:12px}
 #options{max-height:94svh;overscroll-behavior:contain}
 #room[data-phase=play] .urgent{color:#ce382b}
@@ -221,3 +229,14 @@ main:has(.keypad){padding:10px 0}
   #room.keypad #math.factor{font-size:2.9vw}
   #room.keypad #pad{position:sticky;top:10px;align-self:start}
 }
+#pickColor{position:relative;flex:none;background:transparent;padding:0;border:0;width:29px;height:27px;overflow:visible}
+#pickColor::after{content:'';position:absolute;right:-7px;bottom:-6px;width:15px;height:15px;border-radius:50%;border:2px solid #fafaf7;background:#191a1b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='white' d='M1 8l6-6 3 3-6 6H1zm7-7 1-1 3 3-1 1z'/%3E%3C/svg%3E") center/9px no-repeat}
+#pickColor:hover::after{background-color:#214bff}
+#colors h2{font-size:42px;margin-bottom:22px}
+#swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#swatches button{position:relative;display:grid;place-items:center;gap:8px;padding:12px 0;height:auto;font-size:13px}
+#swatches svg{width:min(9vw,40px)}
+#swatches button[aria-pressed=true]{border-color:#214bff;box-shadow:0 0 0 1px #214bff;background:#edf1ff}
+#swatches button:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(.7);border-color:#d6d6d1}
+#swatches button:disabled::after{content:'×';position:absolute;top:1px;right:4px;font-size:16px;color:#191a1b}
+#closeColors{margin-top:20px;height:44px}

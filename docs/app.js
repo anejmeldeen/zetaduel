@@ -1,3 +1,5 @@
+import {keypadPreference} from './keypad.js'
+
 const $=id=>document.getElementById(id)
 let peer,send,state,deadline,timeout
 const invite=new URLSearchParams(location.search).get('room')
@@ -5,8 +7,12 @@ $('code').value=invite||''
 $('nickname').value=sessionStorage.nickname||''
 $('leave').onclick=()=>{
   sessionStorage.removeItem('seat')
-  send({exit:true})
-  location.replace(location.pathname)
+  if(peer?.readyState===WebSocket.OPEN) send({exit:true})
+  history.replaceState(null,'',location.pathname)
+  $('code').value=''
+  $('inviteLink').hidden=true
+  $('copy').textContent='Copy invite link'
+  showMenu('')
 }
 $('start').onclick=()=>send(state.phase==='done'?{continue:true}:{start:true})
 $('replay').onclick=()=>send({replay:true})
@@ -46,15 +52,17 @@ $('entry').oninput=()=>{
   if(!peer) $('error').textContent=''
 }
 $('rules').oninput=()=>clearFeedback($('rules'))
-function fail(message){
+function showMenu(message){
   clearTimeout(timeout)
   const old=peer
   peer=null
   old?.close()
   state=null
+  updatePad()
   $('home').hidden=false
   $('room').hidden=true
   $('options').close()
+  $('colors').close()
   $('error').textContent=message
   $('create').disabled=$('join').disabled=false
 }
@@ -73,12 +81,12 @@ $('entry').onsubmit=e=>{
 function connect(code,hello){
   $('create').disabled=$('join').disabled=true
   $('error').textContent='Connecting…'
-  timeout=setTimeout(()=>fail('Could not connect. Check your network and try again.'),15000)
+  timeout=setTimeout(()=>showMenu('Could not connect. Check your network and try again.'),15000)
   const client=peer=new WebSocket(location.origin.replace(/^http/,'ws')+'/room/'+code)
   send=m=>client.send(JSON.stringify(m))
   client.onopen=()=>send(hello)
   client.onmessage=e=>{if(peer===client) receive(e.data)}
-  client.onclose=()=>{if(peer===client) fail('Disconnected. Please try again.')}
+  client.onclose=()=>{if(peer===client) showMenu('Disconnected. Please try again.')}
 }
 $('code').onkeydown=e=>{
   if(e.key==='Enter'){e.preventDefault();$('join').click()}
@@ -91,7 +99,9 @@ const modes={
   primes:['Primes','Split each number into primes. For 12, type 2×2×3 in any order.']
 }
 const powers={time:['+10 seconds','Add 10 seconds to your clock.'],multiply:['Multiply','Send every rival a problem like 97 × 46.']}
-const touch=matchMedia('(pointer:coarse), (max-width: 700px)')
+const keypad=keypadPreference(navigator,()=>localStorage)
+$('useKeypad').disabled=keypad.locked
+if(keypad.locked) $('keypadScope').textContent='Always on for mobile'
 let receivedAt,noticeTimer
 const me=s=>s.players.find(p=>p.id===s.you)
 const clock=ms=>{
@@ -104,13 +114,41 @@ for(const [key,[name]] of Object.entries(modes)){
   button.dataset.mode=key
   button.onclick=()=>{
     if(key===state.config.mode) return
-    send({config:{...state.config,mode:key,abilities:['survival','relay'].includes(key)}})
+    send({config:{...state.config,mode:key}})
   }
   $('modes').append(button)
 }
 for(const button of document.querySelectorAll('[data-equip]')){
   button.onclick=()=>send({equip:button.dataset.equip})
 }
+const palette=[
+  ['Blue','#214bff'],['Coral','#ff6047'],['Green','#009875'],['Gold','#e59b00'],
+  ['Purple','#9741ef'],['Pink','#dd4181'],['Teal','#009cc0'],['Charcoal','#444']
+]
+function drawBlob(el,color){
+  el.innerHTML='<svg aria-hidden="true" viewBox="6 1 23 21" shape-rendering="crispEdges"><use href="#runner"/></svg>'
+  el.style.color=palette[color][1]
+}
+for(const [index,[name]] of palette.entries()){
+  const button=document.createElement('button')
+  drawBlob(button,index)
+  button.append(name)
+  button.onclick=()=>{
+    if(me(state).color!==index) send({color:index})
+    $('colors').close()
+  }
+  $('swatches').append(button)
+}
+function updateColors(){
+  for(const [index,button] of [...$('swatches').children].entries()){
+    const owner=state.players.find(p=>p.color===index)
+    const mine=owner?.id===state.you
+    button.disabled=!!owner && !mine
+    button.setAttribute('aria-pressed',mine)
+    button.setAttribute('aria-label',palette[index][0]+(button.disabled?' · Taken':''))
+  }
+}
+$('closeColors').onclick=()=>$('colors').close()
 function setup(s,host){
   const {mode,abilities,seconds}=s.config
   for(const button of $('modes').children){
@@ -131,32 +169,34 @@ function setup(s,host){
     $('equipmentHint').textContent=powers[s.ability][1]+' Once per round.'
   }
 }
+function setClock(el,value){
+  if(el.textContent!==value) el.textContent=value
+}
 function tick(){
   if(!state || !['play','count'].includes(state.phase)) return
   const now=performance.now()
   const remaining=deadline-now
   if(state.phase==='count'){
-    $('title').textContent=Math.max(0,Math.ceil(remaining/1000))||'Go!'
+    setClock($('title'),String(Math.max(0,Math.ceil(remaining/1000))||'Go!'))
     return
   }
-  $('title').textContent=me(state).out?'Time’s up':clock(remaining)
+  setClock($('title'),me(state).out?'Time’s up':clock(remaining))
   $('title').classList.toggle('urgent',!me(state).out && remaining<=5000)
   if(state.config.mode==='survival' && state.question && !state.source){
     const streak=state.streak.filter(t=>t>now-receivedAt).length
     $('roundInfo').textContent='Combo '+streak+'/3'+(state.pending?' · '+state.pending+' incoming':'')
   }
   for(const el of document.querySelectorAll('[data-clock]')){
-    el.textContent=clock(Number(el.dataset.clock)-(now-receivedAt))
+    setClock(el,clock(Number(el.dataset.clock)-(now-receivedAt)))
   }
 }
 setInterval(tick,100)
 function updatePad(){
-  const visible=state?.phase==='play' && state.question && touch.matches
+  const visible=state?.phase==='play' && state.question && keypad.enabled
   $('pad').hidden=!visible
   $('answer').readOnly=Boolean(visible)
   $('room').classList.toggle('keypad',Boolean(visible))
 }
-touch.addEventListener('change',updatePad)
 function focusAnswer(){
   if(!$('answer').readOnly && !$('math').hidden) $('answer').focus({preventScroll:true})
 }
@@ -212,7 +252,7 @@ function renderRound(s,previous){
   $('battle').hidden=!active || (!abilities && !['relay','survival'].includes(mode))
   $('activate').hidden=!abilities || !active
   $('activate').disabled=s.spent
-  $('activate').textContent=powers[s.ability][0]+(s.spent?' · Used':touch.matches?'':'  [A]')
+  $('activate').textContent=powers[s.ability][0]+(s.spent?' · Used':keypad.enabled?'':'  [A]')
   $('extra').textContent=factor?'×':'C'
   $('extra').setAttribute('aria-label',factor?'Multiply':'Clear')
   $('roundInfo').textContent=!active?'Watching the remaining players':s.source?
@@ -268,7 +308,7 @@ function receive(raw){
   const s=JSON.parse(raw)
   if(s.error){
     sessionStorage.removeItem('seat')
-    return fail(s.error)
+    return showMenu(s.error)
   }
   sessionStorage.seat=JSON.stringify({code:s.code,token:s.token})
   clearTimeout(timeout)
@@ -285,12 +325,18 @@ function receive(raw){
   $('home').hidden=true
   $('room').hidden=false
   $('copy').hidden=!lobby
-  $('settings').hidden=!host || !lobby
-  $('leave').hidden=!lobby
+  $('settings').hidden=!lobby
+  $('leave').hidden=done
+  $('leave').textContent=lobby?'← Exit lobby':'← Main menu'
   $('room').dataset.phase=s.phase
   $('room').classList.toggle('solo',s.solo)
+  if(lobby && $('options').open && (previous?.players[0].id!==s.players[0].id ||
+    (!host && JSON.stringify(previous?.config)!==JSON.stringify(s.config)))){
+    edit(s.config)
+  }
   if(!lobby){
     $('options').close()
+    $('colors').close()
     $('inviteLink').hidden=true
   }
   $('start').hidden=!done && !(host && lobby)
@@ -307,13 +353,20 @@ function receive(raw){
   $('hint').hidden=lobby || (play && s.solo)
   $('hint').textContent=done?'Final scores':play?'Live scores':'Get ready'
   if(done && s.solo) soloResults(s)
-  const refocus=document.activeElement?.id==='ready'
+  const refocus=document.activeElement?.id
+  if($('colors').open) updateColors()
   $('scores').replaceChildren(...sorted.map(p=>{
     const row=document.createElement('div')
     row.className='player'
-    const icon=document.createElement('i'),score=document.createElement('b')
-    icon.innerHTML='<svg viewBox="6 1 23 21" shape-rendering="crispEdges"><use href="#runner"/></svg>'
-    icon.style.color=['#214bff','#ff6047','#009875','#e59b00','#9741ef','#dd4181','#009cc0','#444'][p.id]
+    const canChoose=lobby && p.id===s.you
+    const icon=document.createElement(canChoose?'button':'i'),score=document.createElement('b')
+    drawBlob(icon,p.color??p.id)
+    if(canChoose){
+      icon.id='pickColor'
+      icon.setAttribute('aria-label','Choose color')
+      icon.setAttribute('aria-haspopup','dialog')
+      icon.onclick=()=>{updateColors();$('colors').showModal()}
+    }
     const label=document.createElement('div')
     label.className='playerName'
     label.textContent=play && s.solo?'Score':p.name+(p.id===s.you?' (you)':'')
@@ -353,17 +406,21 @@ function receive(raw){
     return row
   }))
   tick()
-  if(refocus) $('ready')?.focus({preventScroll:true})
+  if(['ready','pickColor'].includes(refocus)) $(refocus)?.focus({preventScroll:true})
 }
 
 const defaults={ops:[0,1,2,3],ranges:[[2,100,2,100],[2,12,2,100]],seconds:120,shared:false}
 
 const labels=['Addition','Subtraction','Multiplication','Division']
 function edit(value){
+  const host=state.players[0].id===state.you
+  $('roomSettings').disabled=$('reset').hidden=!host
+  $('roomScope').hidden=host
+  $('cancel').hidden=!host && keypad.locked
+  $('save').textContent=host?'Save':'Done'
   clearFeedback($('rules'))
   $('rules').elements.seconds.value=String(value.seconds)
   $('shared').checked=value.shared
-  $('abilities').checked=value.abilities
   $('groups').hidden=state.config.mode==='primes'
   $('durationTitle').textContent=state.config.mode==='survival'?'Survival time limit':'Duration'
   $('groups').innerHTML=value.ranges.map((range,i)=>{
@@ -374,11 +431,20 @@ function edit(value){
       <div class="note">${i?'Division reverses the product.':'Subtraction reverses the sum.'}</div></div>`
   }).join('')
 }
-$('settings').onclick=()=>{edit(state.config);$('options').showModal()}
+$('settings').onclick=()=>{
+  $('useKeypad').checked=keypad.enabled
+  edit(state.config)
+  $('options').showModal()
+}
 $('cancel').onclick=()=>$('options').close()
-$('reset').onclick=()=>edit({...defaults,abilities:['relay','survival'].includes(state.config.mode)})
+$('reset').onclick=()=>edit(defaults)
 $('rules').onsubmit=e=>{
   e.preventDefault()
+  if(state.players[0].id!==state.you){
+    keypad.save($('useKeypad').checked)
+    $('options').close()
+    return
+  }
   clearFeedback($('rules'))
   const ops=[...document.querySelectorAll('#groups :checked')].map(el=>+el.value)
   if(!ops.length) return feedback($('groups').querySelector('input'),'Pick at least one operation.')
@@ -390,7 +456,9 @@ $('rules').onsubmit=e=>{
   const ranges=[...document.querySelectorAll('.ranges')].map(group=>[...group.querySelectorAll('input')].map(el=>+el.value))
   const seconds=+$('rules').elements.seconds.value
   if(ops.includes(3) && !ranges[1][1]) return feedback(fields[5],'Division needs a nonzero first factor.')
-  send({config:{ops,ranges,seconds,mode:state.config.mode,abilities:$('abilities').checked,shared:$('shared').checked}})
+  keypad.save($('useKeypad').checked)
+  const config={...state.config,ops,ranges,seconds,shared:$('shared').checked}
+  if(JSON.stringify(config)!==JSON.stringify(state.config)) send({config})
   $('options').close()
 }
 

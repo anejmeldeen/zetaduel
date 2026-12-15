@@ -62,11 +62,21 @@
 <div class="line" id="actions"><button type="button" id="settings">Game settings</button><button id="replay" hidden>Play again</button><button id="start">Start match</button></div>
 <button id="leave">← Exit lobby</button>
 </section></main>
+<dialog id="colors" aria-labelledby="colorTitle">
+<h2 id="colorTitle">Pick your color</h2>
+<div id="swatches"></div>
+<button id="closeColors">Cancel</button>
+</dialog>
 <dialog id="options">
 <form id="rules" novalidate>
 <h2>Game settings</h2>
-<label class="shared"><input id="abilities" type="checkbox">One ability per player</label>
-<div class="note">Gain 10 seconds or send a tough multiplication to everyone.</div>
+<label id="keypadSetting">
+<input type="checkbox" id="useKeypad" aria-label="Show keypad" aria-describedby="keypadScope">
+Show keypad
+<span id="keypadScope">This device only</span>
+</label>
+<fieldset id="roomSettings">
+<legend id="roomScope" hidden>Room rules · View only</legend>
 <div id="groups"></div>
 <label class="shared"><input id="shared" type="checkbox">Same questions</label>
 <div class="note">Everyone gets the same sequence at their own pace.</div>
@@ -79,8 +89,9 @@
 <label><input type="radio" name="seconds" value="300">5m</label>
 <label><input type="radio" name="seconds" value="600">10m</label>
 </div></fieldset>
+</fieldset>
 <small role="alert" class="feedback" id="invalid"></small>
 <div class="line"><button type="button" id="reset">Reset</button><button type="button" id="cancel">Cancel</button><button id="save">Save</button></div>
 </form></dialog>
-<script src="app.js"></script><script src="duel.js"></script>
+<script type="module" src="app.js"></script><script src="duel.js"></script>
 </body></html>
