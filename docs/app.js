@@ -71,6 +71,7 @@ function receive(raw){
   const sorted=[...s.players].sort((a,b)=>b.score-a.score)
   const winners=sorted.filter(p=>p.score===sorted[0].score)
   const changed=state?.phase!==s.phase || state?.players.find(p=>p.id===s.you)?.score!==s.players.find(p=>p.id===s.you).score
+  const previous=state
   state=s
   deadline=performance.now()+s.left
   $('home').hidden=true
@@ -82,6 +83,7 @@ function receive(raw){
   if(!lobby) $('options').close()
   $('start').hidden=!done && !(host && lobby)
   $('start').disabled=!done && !s.canStart
+  $('start').title=$('start').disabled?'Waiting for all guests to ready up':''
   $('start').textContent=done?'Continue':'Start match'
   $('math').hidden=!play
   if(lobby) $('title').textContent=s.code
@@ -103,10 +105,15 @@ function receive(raw){
     icon.style.color=['#214bff','#ff6047','#009875','#e59b00','#9741ef','#dd4181','#009cc0','#444'][p.id]
     row.append(icon,p.name+(p.id===s.you?' (you)':''))
     if(lobby && p===s.players[0]){
-      const badge=document.createElement('span')
-      badge.className='host'
-      badge.textContent='Host'
-      row.append(badge)
+      score.textContent=p.offline?'Reconnecting…':'Host'
+      row.append(score)
+      return row
+    }
+    if(lobby && p.ready){
+      const star=$('stars').querySelector('svg').cloneNode(true)
+      star.classList.add('ready-star')
+      if(!previous?.players.some(x=>x.id===p.id && x.ready)) star.classList.add('new')
+      icon.append(star)
     }
     if(lobby && p.id===s.you){
       const toggle=document.createElement('button')

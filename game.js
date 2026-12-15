@@ -26,7 +26,7 @@ export function hostGame(code,duration=null,countdown=3000){
   const room={code,members:[],phase:'lobby',until:0}
   function canStart(){
     return room.phase==='lobby' && room.members.length>=2 &&
-      room.members.every(p=>p.ready && !p.offline)
+      room.members.every((p,index)=>!p.offline && (index===0 || p.ready))
   }
   function next(p){
     if(!room.config.shared) return problem(room.config)
@@ -88,7 +88,7 @@ export function hostGame(code,duration=null,countdown=3000){
       }else if(m.continue && room.phase==='done'){
         room.phase='lobby'
         room.members.forEach(x=>x.score=0)
-      }else if(typeof m.ready==='boolean' && room.phase==='lobby'){
+      }else if(typeof m.ready==='boolean' && room.phase==='lobby' && p!==room.members[0]){
         p.ready=m.ready
       }else if(m.config && p===room.members[0] && room.phase==='lobby'){
         if(!valid(m.config)) return
@@ -132,6 +132,7 @@ export function hostGame(code,duration=null,countdown=3000){
         room.phase="lobby"
         return
       }
+      room.members[0].ready=false
       broadcast(room)
     }
   }

@@ -90,12 +90,18 @@ dialog{padding:16px}
 #room[data-phase=lobby] h2{font:46px/.95 pixel;letter-spacing:.03em;margin:2px 0 0}
 #copy{background:#fff;font-weight:500}
 #room .player{border-top:0;border-bottom:1px solid #dededb;padding:17px 0;gap:12px;font-size:17px;font-weight:500}
-.player i{width:29px;height:27px}
+.player i{width:29px;height:27px;position:relative}
+.ready-star{position:absolute;right:-8px;top:-9px;width:16px;height:16px;fill:#ffb400;filter:drop-shadow(0 1px #fafaf7) drop-shadow(-1px 0 #fafaf7)}
+@media(prefers-reduced-motion:no-preference){
+  .ready-star.new{animation:pop .24s ease-out}
+  @keyframes pop{from{transform:scale(.4) rotate(-18deg)}65%{transform:scale(1.2)}}
+}
 [data-phase=lobby] .player b{font:14px Helvetica,Arial,sans-serif;color:#64646a}
 #actions{margin-top:24px}
 #settings,#start{width:100%;height:50px;font-size:16px;color:#191a1b;background:white;margin:0;padding:0 6px}
 #start{background:#214bff;color:white}
-#start:disabled{background:#e8e8e4;color:#78787b;opacity:1}
+#start:disabled{background:#e8e8e4;color:#666669;opacity:1;cursor:not-allowed}
+#start:disabled::before{content:"";display:inline-block;width:14px;height:16px;margin-right:8px;vertical-align:-2px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 16'%3E%3Cpath fill='%23666669' fill-rule='evenodd' d='M0 6h2V2h2V0h6v2h2v4h2v10H0zM4 2v4h6V2zM6 9v4h2V9z'/%3E%3C/svg%3E")}
 #leave{margin:16px auto 0;color:#64646a;border:none}
 #leave:hover{color:#ac3420}
 .github{display:inline-flex;align-items:center;gap:7px;color:#57585f;font:23px/1 pixel;text-decoration:none;padding:8px 10px}
@@ -103,7 +109,6 @@ dialog{padding:16px}
 #stars{display:inline-flex;align-items:center;gap:5px;padding-right:11px;margin-right:4px;border-right:1px solid #dadad6}
 #stars,#starCount{color:inherit}
 #room[data-phase=lobby] #invite{border-top:0}
-.host{font:13px Helvetica,Arial,sans-serif;color:#64646a}
 #ready{width:100px;height:38px;flex:none;margin-left:auto;padding:0 8px;background:#214bff;color:white;font-size:15px;border:0}
 #ready:hover{background:#1637ce}
 #ready[aria-pressed=true]{background:#e0f5e8;color:#12663b}
