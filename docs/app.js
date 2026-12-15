@@ -555,11 +555,11 @@ function receive(raw){
       const toggle=document.createElement('button')
       toggle.id='ready'
       toggle.setAttribute('aria-pressed',String(p.ready))
-      toggle.textContent=p.ready?'✓ Ready':'Ready up'
+      toggle.textContent=p.ready?'Ready ✓':'Ready'
       toggle.onclick=()=>send({ready:!p.ready})
       row.append(toggle)
     }else{
-      score.textContent=p.offline?'Reconnecting…':lobby?(p.ready?'✓ Ready':'Not ready'):p.score
+      score.textContent=p.offline?'Reconnecting…':lobby?(p.ready?'Ready ✓':'Not ready'):p.score
       if(lobby && p.ready) score.className='ready'
       if(play && !s.solo && !p.offline && (watching || s.config.abilities)){
         const timer=document.createElement('time')
