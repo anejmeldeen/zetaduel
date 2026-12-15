@@ -1,6 +1,6 @@
 # ZetaDuel
 
-Race 2–8 players through the same arithmetic problems in two minutes. Correct answers advance automatically. Highest score wins, including shared wins.
+Race 2–8 players through independently randomized arithmetic problems in two minutes. Correct answers advance automatically. Highest score wins, including shared wins.
 
 Run `npm ci` and `npm start` with Node 22 or newer. Open http://localhost:8787 in two tabs, create a room, then join with another name. Run `npm test` for game logic.
 

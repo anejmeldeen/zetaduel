@@ -12,7 +12,7 @@ export function hostGame(code,duration=120000,countdown=3000){
   function broadcast(room){
     const players=room.members.map(({id,name,score})=>({id,name,score}))
     for(const p of room.members){
-      const q=room.phase==='play' ? (room.questions[p.score]??=problem()) : null
+      const q=room.phase==='play' ? (p.question??=problem()) : null
       p.send(JSON.stringify({players,code:room.code,phase:room.phase,you:p.id,
         left:room.until-Date.now(),question:q?.slice(0,3)}))
     }
@@ -42,8 +42,7 @@ export function hostGame(code,duration=120000,countdown=3000){
         p.score=0
         room.members.push(p)
       }else if(m.start && p===room.members[0] && room.members.length>=2 && ['lobby','done'].includes(room.phase)){
-        room.members.forEach(x=>x.score=0)
-        room.questions=[]
+        room.members.forEach(x=>{x.score=0; x.question=null})
         room.phase='count'
         room.until=Date.now()+countdown
         room.timer=setTimeout(()=>{
@@ -52,8 +51,9 @@ export function hostGame(code,duration=120000,countdown=3000){
           room.timer=setTimeout(()=>finish(room),duration)
           broadcast(room)
         },countdown)
-      }else if(room.phase==='play' && Date.now()<room.until && m.index===p.score && m.answer===room.questions[p.score][3]){
+      }else if(room.phase==='play' && Date.now()<room.until && m.index===p.score && m.answer===p.question[3]){
         p.score++
+        p.question=null
       }else return
       broadcast(room)
     })
