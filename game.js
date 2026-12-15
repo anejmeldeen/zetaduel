@@ -32,7 +32,7 @@ export function problem({ops,ranges,mode}){
 }
 
 export function hostGame(code,duration=null,countdown=3000){
-  const room={code,members:[],phase:'lobby',until:0}
+  const room={code,members:[],phase:'lobby',until:0,nextSeat:1}
   function availableColor(color){
     return Number.isInteger(color) && color>=0 && color<8 && !room.members.some(p=>p.color===color)
   }
@@ -89,8 +89,8 @@ export function hostGame(code,duration=null,countdown=3000){
         watch[player.id]=player.question.slice(0,3)
       }
     }
-    const players=room.members.map(({id,color,name,score,offline,ready,out,until,ability,effectUntil,waiting})=>({
-      id,color,name,score,offline,ready,out,waiting,left:Math.max(0,until-now),
+    const players=room.members.map(({id,seat,color,name,score,offline,ready,out,until,ability,effectUntil,waiting})=>({
+      id,seat,color,name,score,offline,ready,out,waiting,left:Math.max(0,until-now),
       effect:!out && effectUntil>now?{ability,left:effectUntil-now}:undefined
     }))
     for(const p of room.members){
@@ -245,7 +245,7 @@ export function hostGame(code,duration=null,countdown=3000){
         if(index<0) return error('Your seat expired. Join a new room.')
         const old=room.members[index]
         clearTimeout(old.expiry)
-        for(const key of ['id','color','name','score','question','token','queue','source','index',
+        for(const key of ['id','seat','color','name','score','question','token','queue','source','index',
           'ability','spent','until','out','streak','target','position','ahead','effectUntil','charges','waiting']) p[key]=old[key]
         room.members[index]=p
         joined=true
@@ -264,6 +264,8 @@ export function hostGame(code,duration=null,countdown=3000){
           if(!valid(room.config)) return error('Check your game settings.')
         }
         joined=true
+        // Slot IDs are reused. A pending confirmation must only affect the original seat.
+        p.seat=room.nextSeat++
         p.id=Array.from({length:8},(_,i)=>i).find(i=>!room.members.some(x=>x.id===i))
         const free=Array.from({length:8},(_,i)=>i).filter(availableColor)
         p.color=free.includes(m.preferredColor)?m.preferredColor:free[randomInt(0,free.length)]
@@ -273,7 +275,17 @@ export function hostGame(code,duration=null,countdown=3000){
         room.members.push(p)
       }else if(!room.members.includes(p)) return
       else if(m.exit && (room.phase!=='done' || p.waiting)){
-        remove()
+        remove(p)
+        return
+      }else if(m.kick!==undefined){
+        if(room.phase!=='lobby' || room.members[0]!==p) return
+        const target=room.members.find(other=>other.seat===m.kick)
+        if(!target || target===p) return
+        remove(target)
+        if(!target.offline){
+          target.send(JSON.stringify({kicked:true,error:'The host removed you from the lobby.'}))
+          target.disconnect?.('Removed from lobby')
+        }
         return
       }else if(p.waiting) return
       else if(m.lobby && (room.phase==='count' || room.phase==='play')){
@@ -327,17 +339,18 @@ export function hostGame(code,duration=null,countdown=3000){
       if(!joined || !room.members.includes(p)) return
       p.offline=true
       p.ready=false
-      p.expiry=setTimeout(remove,30000)
+      p.expiry=setTimeout(()=>remove(p),30000)
       broadcast()
     })
-    function remove(){
-      if(!room.members.includes(p)) return
-      joined=false
-      room.members.splice(room.members.indexOf(p),1)
-      if(!room.members.length) return lobby()
-      room.members[0].ready=false
-      advance()
-      broadcast()
-    }
+  }
+  function remove(p){
+    const index=room.members.indexOf(p)
+    if(index<0) return
+    clearTimeout(p.expiry)
+    room.members.splice(index,1)
+    if(!room.members.length) return lobby()
+    room.members[0].ready=false
+    advance()
+    broadcast()
   }
 }

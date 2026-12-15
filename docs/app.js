@@ -13,11 +13,14 @@ $('leave').onclick=()=>{
   }
   sessionStorage.removeItem('seat')
   if(peer?.readyState===WebSocket.OPEN) send({exit:true})
+  clearInvite()
+  showMenu('')
+}
+function clearInvite(){
   history.replaceState(null,'',location.pathname)
   $('code').value=''
   $('inviteLink').hidden=true
   $('copy').textContent='Copy invite link'
-  showMenu('')
 }
 $('start').onclick=()=>send(state.phase==='done'?{continue:true}:{start:true})
 $('replay').onclick=()=>send({replay:true})
@@ -73,6 +76,7 @@ function showMenu(message){
   $('room').hidden=true
   $('options').close()
   $('colors').close()
+  $('kickDialog').close()
   mascot($('error'),message)
   $('entry').removeAttribute('aria-busy')
   $('create').textContent='Create room'
@@ -176,6 +180,20 @@ for(const [index,[name]] of palette.entries()){
     $('colors').close()
   }
   $('swatches').append(button)
+}
+function confirmKick(player){
+  const dialog=$('kickDialog')
+  dialog.dataset.seat=player.seat
+  drawBlob($('kickBlob'),player.color)
+  $('kickName').textContent=player.name
+  dialog.showModal()
+}
+$('cancelKick').onclick=()=>$('kickDialog').close()
+$('confirmKick').onclick=()=>{
+  const dialog=$('kickDialog')
+  if(!dialog.open) return
+  send({kick:Number(dialog.dataset.seat)})
+  dialog.close()
 }
 function updateColors(){
   for(const [index,button] of [...$('swatches').children].entries()){
@@ -413,6 +431,7 @@ function receive(raw){
   if(s.feedback) return notify(s.feedback)
   if(s.error){
     sessionStorage.removeItem('seat')
+    if(s.kicked) clearInvite()
     return showMenu(s.error)
   }
   if(state?.token!==s.token) sessionStorage.seat=JSON.stringify({code:s.code,token:s.token})
@@ -463,6 +482,11 @@ function receive(raw){
     mascot($('watchHint'),done?'Waiting for the players to return.':'You’re spectating. You can play next round!')
   }
   $('room').classList.toggle('solo',s.solo)
+  if($('kickDialog').open){
+    const target=s.players.find(p=>p.seat===Number($('kickDialog').dataset.seat))
+    if(!host || !lobby || !target) $('kickDialog').close()
+    else drawBlob($('kickBlob'),target.color)
+  }
   if(lobby && $('options').open && (previous?.players[0].id!==s.players[0].id ||
     (!host && JSON.stringify(previous?.config)!==JSON.stringify(s.config)))){
     edit(s.config)
@@ -544,6 +568,15 @@ function receive(raw){
       }
       if(done && s.winners.includes(p.id)) row.classList.add('winner')
       row.append(score)
+      if(lobby && host){
+        const button=document.createElement('button')
+        button.className='kick'
+        button.textContent='Kick'
+        button.setAttribute('aria-label','Kick '+p.name)
+        button.setAttribute('aria-haspopup','dialog')
+        button.onclick=()=>confirmKick(p)
+        row.append(button)
+      }
     }
     return row
   }))

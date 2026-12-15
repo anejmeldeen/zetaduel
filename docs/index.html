@@ -71,6 +71,11 @@
 <div class="line" id="actions"><button type="button" id="settings">Game settings</button><button id="replay" hidden>Play again</button><button id="start">Start match</button></div>
 <button id="leave">← Exit lobby</button>
 </section></main>
+<dialog id="kickDialog" aria-labelledby="kickTitle" aria-describedby="kickName">
+<h2 id="kickTitle">Kick from lobby?</h2>
+<div class="line"><i id="kickBlob"></i><strong id="kickName"></strong></div>
+<div class="line"><button id="cancelKick" autofocus>Cancel</button><button id="confirmKick">Kick player</button></div>
+</dialog>
 <dialog id="colors" aria-labelledby="colorTitle">
 <h2 id="colorTitle">Pick your color</h2>
 <div id="swatches"></div>

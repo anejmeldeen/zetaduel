@@ -18,7 +18,7 @@ export class Room extends DurableObject {
     socket.accept()
     this.add??=hostGame(new URL(request.url).pathname.split('/').pop())
     this.add({
-      disconnect(){if(socket.readyState===1) socket.close(1000,'Reconnected')},
+      disconnect(reason='Reconnected'){if(socket.readyState===1) socket.close(1000,reason)},
       send(data){if(socket.readyState===1) socket.send(data)},
       on(event,fn){
         if(event==='data') socket.addEventListener('message',e=>{

@@ -292,3 +292,15 @@ main:has(.keypad){padding:10px 0}
   #room[data-phase=watch] .player i{width:22px;height:21px}
   #room[data-phase=watch] .problem{font-size:14px}
 }
+
+.kick{width:auto;flex:none;padding:0 11px;height:36px;font-size:14px;color:#ac3420;background:transparent;border-color:#e6cbc6}
+.kick:hover,.kick:focus-visible{background:#ffede8;color:#a12c19;border-color:#d88679}
+#kickDialog{max-width:350px;text-align:center}
+#kickTitle{font-size:42px}
+#kickDialog .line{justify-content:center}
+#kickBlob{width:30px;flex:none}
+#kickName{font-weight:500;overflow-wrap:anywhere}
+#kickDialog .line:last-child{margin-top:24px}
+#kickDialog button{height:44px;padding:0 8px}
+#confirmKick{color:white;background:#b13224;border-color:transparent}
+#confirmKick:hover{background:#992b1e}
