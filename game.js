@@ -29,10 +29,11 @@ export function hostGame(code,duration=null,countdown=3000){
     return room.deck[p.score]??=problem(room.config)
   }
   function broadcast(room){
-    const players=room.members.map(({id,name,score})=>({id,name,score}))
+    const players=room.members.map(({id,name,score,offline})=>({id,name,score,offline}))
     for(const p of room.members){
+      if(p.offline) continue
       const q=room.phase==='play' ? (p.question??=next(p)) : null
-      p.send(JSON.stringify({players,code:room.code,phase:room.phase,you:p.id,
+      p.send(JSON.stringify({players,code:room.code,phase:room.phase,you:p.id,token:p.token,
         config:room.config,left:room.until-Date.now(),question:q?.slice(0,3)}))
     }
   }
@@ -47,7 +48,17 @@ export function hostGame(code,duration=null,countdown=3000){
       let m
       try{m=JSON.parse(raw)}catch{return}
       if(!m) return
-      if(!joined){
+      if(!joined && m.resume){
+        const index=room.members.findIndex(x=>x.token===m.resume)
+        if(index<0) return error('Your seat expired. Join a new room.')
+        const old=room.members[index]
+        clearTimeout(old.expiry)
+        const {id,name,score,question,token}=old
+        Object.assign(p,{id,name,score,question,token})
+        room.members[index]=p
+        joined=true
+        old.disconnect?.()
+      }else if(!joined){
         if(m.create && room.members.length) return error('Code in use. Try again.')
         if(!m.create && !room.members.length) return error('Room not found. Check your code.')
         const name=String(m.name??'').trim()
@@ -61,16 +72,21 @@ export function hostGame(code,duration=null,countdown=3000){
         }
         joined=true
         p.id=Array.from({length:8},(_,i)=>i).find(i=>!room.members.some(x=>x.id===i))
+        p.token=crypto.randomUUID()
         p.name=name
         p.score=0
         room.members.push(p)
+      }else if(!room.members.includes(p)) return
+      else if(m.exit && room.phase==='lobby'){
+        remove()
+        return
       }else if(m.continue && room.phase==='done'){
         room.phase='lobby'
         room.members.forEach(x=>x.score=0)
       }else if(m.config && p===room.members[0] && room.phase==='lobby'){
         if(!valid(m.config)) return
         room.config=m.config
-      }else if(m.start && p===room.members[0] && room.members.length>=2 && room.phase==='lobby'){
+      }else if(m.start && p===room.members[0] && room.members.filter(x=>!x.offline).length>=2 && room.phase==='lobby'){
         room.members.forEach(x=>{x.score=0; x.question=null})
         room.deck=[]
         room.phase='count'
@@ -89,7 +105,14 @@ export function hostGame(code,duration=null,countdown=3000){
       broadcast(room)
     })
     p.on('close',()=>{
-      if(!joined) return
+      if(!joined || !room.members.includes(p)) return
+      p.offline=true
+      p.expiry=setTimeout(remove,30000)
+      broadcast(room)
+    })
+    function remove(){
+      if(!room.members.includes(p)) return
+      joined=false
       room.members.splice(room.members.indexOf(p),1)
       if(!room.members.length){
         clearTimeout(room.timer)
@@ -97,6 +120,6 @@ export function hostGame(code,duration=null,countdown=3000){
         return
       }
       broadcast(room)
-    })
+    }
   }
 }

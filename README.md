@@ -4,6 +4,6 @@ Race 2–8 players through independently randomized arithmetic problems in two m
 
 Run `npm ci` and `npm start` with Node 22 or newer. Open http://localhost:8787 in two tabs, create a room, then join with another name. Run `npm test` for game logic.
 
-Cloudflare Workers serves the assets in docs. Each room uses a Durable Object with WebSockets. The first remaining player inherits start controls. Leaving removes your score. Rooms exist in memory and end when empty or when the Worker restarts.
+Cloudflare Workers serves the assets in docs. Each room uses a Durable Object with WebSockets. The first remaining player inherits start controls. Refreshing restores your seat for 30 seconds. Exit lobby releases it immediately. Rooms exist in memory and end when empty or when the Worker restarts.
 
 Deploy with `npx wrangler login` and `npm run deploy`. Uses SQLite-backed Durable Objects for Free plan compatibility.

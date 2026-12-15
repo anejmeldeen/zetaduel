@@ -3,7 +3,11 @@ let peer,send,state,deadline,timeout
 const invite=new URLSearchParams(location.search).get('room')
 $('code').value=invite||''
 $('nickname').value=sessionStorage.nickname||''
-$('leave').onclick=()=>location.assign(location.pathname)
+$('leave').onclick=()=>{
+  sessionStorage.removeItem('seat')
+  send({exit:true})
+  location.replace(location.pathname)
+}
 $('start').onclick=()=>send(state.phase==='done'?{continue:true}:{start:true})
 $('copy').onclick=async()=>{
   const link=location.origin+location.pathname+'?room='+state.code
@@ -32,12 +36,15 @@ $('entry').onsubmit=e=>{
   if(!name) return fail('Enter your name.')
   if(!/^[A-Z]{5}$/.test(code)) return fail('Enter a five-letter room code.')
   sessionStorage.nickname=name
+  connect(code,{name,create:!joining})
+}
+function connect(code,hello){
   $('create').disabled=$('join').disabled=true
   $('error').textContent='Connecting…'
   timeout=setTimeout(()=>fail('Could not connect. Check your network and try again.'),15000)
   const client=peer=new WebSocket(location.origin.replace(/^http/,'ws')+'/room/'+code)
   send=m=>client.send(JSON.stringify(m))
-  client.onopen=()=>send({name,create:!joining})
+  client.onopen=()=>send(hello)
   client.onmessage=e=>{if(peer===client) receive(e.data)}
   client.onclose=()=>{if(peer===client) fail('Disconnected. Please try again.')}
 }
@@ -53,7 +60,11 @@ function tick(){
 setInterval(tick,80)
 function receive(raw){
   const s=JSON.parse(raw)
-  if(s.error) return fail(s.error)
+  if(s.error){
+    sessionStorage.removeItem('seat')
+    return fail(s.error)
+  }
+  sessionStorage.seat=JSON.stringify({code:s.code,token:s.token})
   clearTimeout(timeout)
   const host=s.players[0].id===s.you
   const lobby=s.phase==='lobby', play=s.phase==='play',done=s.phase==='done'
@@ -64,16 +75,16 @@ function receive(raw){
   deadline=performance.now()+s.left
   $('home').hidden=true
   $('room').hidden=false
-  $('tools').hidden=!lobby
-  $('settings').hidden=!host
+  $('copy').hidden=!lobby
+  $('settings').hidden=!host || !lobby
   $('leave').hidden=!lobby
   $('room').dataset.phase=s.phase
   if(!lobby) $('options').close()
   $('start').hidden=!done && !(host && lobby)
-  $('start').disabled=!done && s.players.length<2
+  $('start').disabled=!done && s.players.filter(p=>!p.offline).length<2
   $('start').textContent=done?'Continue':'Start match'
   $('math').hidden=!play
-  if(lobby) $('title').textContent='Room '+s.code
+  if(lobby) $('title').textContent=s.code
   if(done) $('title').textContent=winners.length>1?'Tie game!':winners[0].name+' wins!'
   tick()
   if(play && changed){
@@ -87,8 +98,9 @@ function receive(raw){
     const row=document.createElement('div')
     row.className='player'
     const icon=document.createElement('i'),score=document.createElement('b')
-    icon.style.background=['#214bff','#ff6047','#009875','#e59b00','#9741ef','#dd4181','#009cc0','#444'][p.id]
-    score.textContent=lobby?(p===s.players[0]?'Host':'Ready'):p.score
+    icon.innerHTML='<svg viewBox="6 1 23 21" shape-rendering="crispEdges"><use href="#runner"/></svg>'
+    icon.style.color=['#214bff','#ff6047','#009875','#e59b00','#9741ef','#dd4181','#009cc0','#444'][p.id]
+    score.textContent=p.offline?'Reconnecting…':lobby?(p===s.players[0]?'Host':'Ready'):p.score
     row.append(icon,p.name+(p.id===s.you?' (you)':''),score)
     return row
   }))
@@ -126,4 +138,10 @@ $('rules').onsubmit=e=>{
   if(ops.includes(3) && !ranges[1][1]) return $('invalid').textContent='Division needs a nonzero first factor.'
   send({config:{ops,ranges,seconds,shared:$('shared').checked}})
   $('options').close()
+}
+
+if(sessionStorage.seat && performance.getEntriesByType('navigation')[0]?.type==='reload'){
+  const {code,token}=JSON.parse(sessionStorage.seat)
+  $('home').hidden=true
+  connect(code,{resume:token})
 }

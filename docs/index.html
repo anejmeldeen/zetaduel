@@ -23,13 +23,14 @@
 <small id="error" role="status"></small>
 </section>
 <section id="room" hidden>
-<header>Zeta<span>Duel</span><button id="leave">Exit lobby</button></header>
-<h2 id="title"></h2>
-<div class="line" id="tools"><button id="copy">Copy invite link</button><button type="button" id="settings">Game settings</button></div>
+<header>Zeta<span>Duel</span></header>
+<div id="invite"><div><div class="caption">Room code</div><h2 id="title"></h2></div>
+<button id="copy">Copy invite link</button></div>
 <div id="math" hidden><strong id="question"></strong> <input id="answer" aria-label="Answer" inputmode="numeric" maxlength="6" autocomplete="off"></div>
 <p id="hint"></p>
 <div id="scores"></div>
-<button id="start">Start match</button>
+<div class="line" id="actions"><button type="button" id="settings">Game settings</button><button id="start">Start match</button></div>
+<button id="leave">← Exit lobby</button>
 </section></main>
 <dialog id="options">
 <form id="rules">

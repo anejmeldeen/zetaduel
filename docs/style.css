@@ -84,3 +84,20 @@ dialog{padding:16px}
 .choices>div:first-child{display:flex;flex-direction:column}
 #create{margin:auto 0;height:64px}
 #tools{margin-bottom:24px}
+#room{max-width:440px;margin:auto}
+#room header{display:block;font:clamp(60px,16vw,82px)/1 pixel;margin:0 auto 30px}
+#room[data-phase=lobby] #invite{display:flex;align-items:center;justify-content:space-between;text-align:left;border-block:1px solid #dadad6;padding:18px 0;background:radial-gradient(#dededb .8px,transparent 1px) center/15px 15px}
+.caption{display:none}
+[data-phase=lobby] .caption{display:block;font:500 13px Helvetica,Arial,sans-serif;color:#616167}
+#room[data-phase=lobby] h2{font:46px/.95 pixel;letter-spacing:.03em;margin:2px 0 0}
+#copy{background:#fff;font-weight:500}
+#room .player{border-top:0;border-bottom:1px solid #dededb;padding:17px 0;gap:12px;font-size:17px;font-weight:500}
+.player i{width:29px;height:27px}
+[data-phase=lobby] .player b{font:14px Helvetica,Arial,sans-serif;color:#64646a}
+#actions{margin-top:24px}
+#settings,#start{width:100%;height:50px;font-size:16px;color:#191a1b;background:white;margin:0;padding:0 6px}
+#start{background:#214bff;color:white}
+#start:disabled{background:#e8e8e4;color:#78787b;opacity:1}
+#leave{margin:16px auto 0;color:#64646a;border:none}
+#leave:hover{color:#ac3420}
+#room:not([data-phase=lobby]) header{font-size:54px}

@@ -28,14 +28,21 @@ test('eight players, independent progress, host exit and deadline',async t=>{
   const answer={'+':x+y,'−':x-y,'×':x*y,'÷':x/y}[op]
   a.post({index:0,answer:-1})
   assert.equal(a.state.players[1].score,0)
+  const token=host.state.token
   host.emit('close')
+  const replacement=new EventEmitter()
+  replacement.send=data=>replacement.state=JSON.parse(data)
+  add(replacement)
+  replacement.emit('data',JSON.stringify({resume:token}))
+  assert.equal(replacement.state.you,host.state.you)
+  assert.deepEqual(replacement.state.question,host.state.question)
   a.post({index:0,answer})
   a.post({index:0,answer})
-  assert.equal(b.state.players[0].score,1)
+  assert.equal(b.state.players[1].score,1)
   assert.deepEqual(b.state.question,original)
   await wait(100)
   assert.equal(b.state.phase,'done')
-  assert.equal(b.state.players[1].score,0)
+  assert.equal(b.state.players[2].score,0)
 })
 
 test('custom ranges, shared sequence, and guest returning everyone to lobby',async t=>{
