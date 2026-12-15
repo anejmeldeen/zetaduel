@@ -15,8 +15,36 @@ $('copy').onclick=async()=>{
     await navigator.clipboard.writeText(link)
     $('copy').textContent='Copied!'
     setTimeout(()=>$('copy').textContent='Copy invite link',1800)
-  }catch{prompt('Invite link',link)}
+  }catch{
+    const field=$('inviteLink')
+    field.value=link
+    field.hidden=false
+    field.focus()
+    field.select()
+  }
 }
+function clearFeedback(form){
+  for(const field of form.querySelectorAll('[aria-invalid]')){
+    field.removeAttribute('aria-invalid')
+    field.removeAttribute('aria-describedby')
+  }
+  for(const note of form.querySelectorAll('.feedback')) note.replaceChildren()
+}
+function feedback(field,message){
+  const note=field===$('nickname')?$('nameError'):field===$('code')?$('codeError'):$('invalid')
+  const bubble=document.createElement('span')
+  bubble.textContent=message
+  note.innerHTML='<svg viewBox="6 1 23 21" shape-rendering="crispEdges" aria-hidden="true"><use href="#runner"/></svg>'
+  note.append(bubble)
+  field.setAttribute('aria-invalid','true')
+  field.setAttribute('aria-describedby',note.id)
+  field.focus()
+}
+$('entry').oninput=()=>{
+  clearFeedback($('entry'))
+  if(!peer) $('error').textContent=''
+}
+$('rules').oninput=()=>clearFeedback($('rules'))
 function fail(message){
   clearTimeout(timeout)
   const old=peer
@@ -25,16 +53,19 @@ function fail(message){
   state=null
   $('home').hidden=false
   $('room').hidden=true
+  $('options').close()
   $('error').textContent=message
   $('create').disabled=$('join').disabled=false
 }
 $('entry').onsubmit=e=>{
   e.preventDefault()
+  clearFeedback($('entry'))
+  $('error').textContent=''
   const name=$('nickname').value.trim()
   const joining=e.submitter===$('join') || (e.submitter==null && $('code').value)
   const code=joining?$('code').value.trim().toUpperCase():Array.from({length:5},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join('')
-  if(!name) return fail('Enter your name.')
-  if(!/^[A-Z]{5}$/.test(code)) return fail('Enter a five-letter room code.')
+  if(!name) return feedback($('nickname'),'Pick a name to play!')
+  if(!/^[A-Z]{5}$/.test(code)) return feedback($('code'),'Use 5 letters.')
   sessionStorage.nickname=name
   connect(code,{name,create:!joining})
 }
@@ -80,10 +111,12 @@ function receive(raw){
   $('settings').hidden=!host || !lobby
   $('leave').hidden=!lobby
   $('room').dataset.phase=s.phase
-  if(!lobby) $('options').close()
+  if(!lobby){
+    $('options').close()
+    $('inviteLink').hidden=true
+  }
   $('start').hidden=!done && !(host && lobby)
   $('start').disabled=!done && !s.canStart
-  $('start').title=$('start').disabled?'Waiting for all guests to ready up':''
   $('start').textContent=done?'Continue':'Start match'
   $('math').hidden=!play
   if(lobby) $('title').textContent=s.code
@@ -110,17 +143,18 @@ function receive(raw){
       return row
     }
     if(lobby && p.ready){
-      const star=$('stars').querySelector('svg').cloneNode(true)
-      star.classList.add('ready-star')
+      const star=document.createElement('span')
+      star.className='ready-star'
+      star.setAttribute('aria-hidden','true')
+      star.innerHTML='<svg viewBox="0 0 11 11" shape-rendering="crispEdges"><path fill="currentColor" d="M5 0h1v2h1v2h4v1h-1v1H9v1H8v2h1v2H7v-1H6V9H5v1H4v1H2V9h1V7H2V6H1V5H0V4h4V2h1z"/></svg>'
       if(!previous?.players.some(x=>x.id===p.id && x.ready)) star.classList.add('new')
-      icon.append(star)
+      row.prepend(star)
     }
     if(lobby && p.id===s.you){
       const toggle=document.createElement('button')
       toggle.id='ready'
       toggle.setAttribute('aria-pressed',String(p.ready))
       toggle.textContent=p.ready?'✓ Ready':'Ready up'
-      toggle.title=p.ready?'Cancel ready':'Ready up'
       toggle.onclick=()=>send({ready:!p.ready})
       row.append(toggle)
     }else{
@@ -141,12 +175,12 @@ const defaults={ops:[0,1,2,3],ranges:[[2,100,2,100],[2,12,2,100]],seconds:120,sh
 
 const labels=['Addition','Subtraction','Multiplication','Division']
 function edit(value){
-  $('invalid').textContent=''
-  $('seconds').value=value.seconds
+  clearFeedback($('rules'))
+  $('rules').elements.seconds.value=String(value.seconds)
   $('shared').checked=value.shared
   $('groups').innerHTML=value.ranges.map((range,i)=>{
     const toggle=op=>`<label><input type="checkbox" value="${op}" ${value.ops.includes(op)?'checked':''}>${labels[op]}</label>`
-    const fields=range.map((n,j)=>`<input aria-label="${labels[i*2]} ${j<2?'first':'second'} ${j%2?'maximum':'minimum'}" type="number" min="0" max="999" required value="${n}">`)
+    const fields=range.map((n,j)=>`<input aria-label="${labels[i*2]} ${j<2?'first':'second'} ${j%2?'maximum':'minimum'}" inputmode="numeric" required value="${n}">`)
     return `<div class="group"><div class="toggles">${toggle(i*2)}${toggle(i*2+1)}</div>
       <div class="ranges">${fields[0]}–${fields[1]}<span>${i?'×':'+'}</span>${fields[2]}–${fields[3]}</div>
       <div class="note">${i?'Division reverses the product.':'Subtraction reverses the sum.'}</div></div>`
@@ -157,12 +191,17 @@ $('cancel').onclick=()=>$('options').close()
 $('reset').onclick=()=>edit(defaults)
 $('rules').onsubmit=e=>{
   e.preventDefault()
+  clearFeedback($('rules'))
   const ops=[...document.querySelectorAll('#groups :checked')].map(el=>+el.value)
+  if(!ops.length) return feedback($('groups').querySelector('input'),'Pick at least one operation.')
+  const fields=[...document.querySelectorAll('.ranges input')]
+  for(const [i,field] of fields.entries()){
+    if(!/^\d{1,3}$/.test(field.value)) return feedback(field,'Use a whole number from 0 to 999.')
+    if(i%2 && +field.value < +fields[i-1].value) return feedback(field,'The maximum must be at least '+fields[i-1].value+'.')
+  }
   const ranges=[...document.querySelectorAll('.ranges')].map(group=>[...group.querySelectorAll('input')].map(el=>+el.value))
-  const seconds=+$('seconds').value
-  if(!ops.length) return $('invalid').textContent='Choose at least one operation.'
-  if(ranges.some(([a,b,c,d])=>a>b || c>d)) return $('invalid').textContent='Each minimum must be at most its maximum.'
-  if(ops.includes(3) && !ranges[1][1]) return $('invalid').textContent='Division needs a nonzero first factor.'
+  const seconds=+$('rules').elements.seconds.value
+  if(ops.includes(3) && !ranges[1][1]) return feedback(fields[5],'Division needs a nonzero first factor.')
   send({config:{ops,ranges,seconds,shared:$('shared').checked}})
   $('options').close()
 }
@@ -173,6 +212,16 @@ if(sessionStorage.seat && performance.getEntriesByType('navigation')[0]?.type===
   connect(code,{resume:token})
 }
 
+const starKey='zetaduel.githubStars'
+function showStars(count){
+  if(!Number.isSafeInteger(count) || count<0) return
+  const formatted=count.toLocaleString()
+  $('starCount').textContent=formatted
+  $('stars').hidden=false
+  $('stars').closest('a').setAttribute('aria-label',
+    'View ZetaDuel on GitHub, '+formatted+(count===1?' star':' stars'))
+}
+try{showStars(JSON.parse(localStorage.getItem(starKey)))}catch{}
 async function updateStars(){
   if(document.hidden || $('home').hidden) return
   try{
@@ -182,11 +231,8 @@ async function updateStars(){
     if(!response.ok) return
     const {stargazers_count:count}=await response.json()
     if(!Number.isSafeInteger(count) || count<0) return
-    const formatted=count.toLocaleString()
-    $('starCount').textContent=formatted
-    $('stars').hidden=false
-    $('stars').closest('a').setAttribute('aria-label',
-      'View ZetaDuel on GitHub, '+formatted+(count===1?' star':' stars'))
+    showStars(count)
+    localStorage.setItem(starKey,JSON.stringify(count))
   }catch{
     // Leave the link usable and keep the last count if GitHub is unavailable.
   }
