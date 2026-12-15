@@ -103,3 +103,9 @@ dialog{padding:16px}
 #stars{display:inline-flex;align-items:center;gap:5px;padding-right:11px;margin-right:4px;border-right:1px solid #dadad6}
 #stars,#starCount{color:inherit}
 #room[data-phase=lobby] #invite{border-top:0}
+.host{font:13px Helvetica,Arial,sans-serif;color:#64646a}
+#ready{width:100px;height:38px;flex:none;margin-left:auto;padding:0 8px;background:#214bff;color:white;font-size:15px;border:0}
+#ready:hover{background:#1637ce}
+#ready[aria-pressed=true]{background:#e0f5e8;color:#12663b}
+[data-phase=lobby] .player b{white-space:nowrap}
+[data-phase=lobby] .player b.ready{color:#12663b}

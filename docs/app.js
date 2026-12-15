@@ -81,7 +81,7 @@ function receive(raw){
   $('room').dataset.phase=s.phase
   if(!lobby) $('options').close()
   $('start').hidden=!done && !(host && lobby)
-  $('start').disabled=!done && s.players.filter(p=>!p.offline).length<2
+  $('start').disabled=!done && !s.canStart
   $('start').textContent=done?'Continue':'Start match'
   $('math').hidden=!play
   if(lobby) $('title').textContent=s.code
@@ -94,16 +94,36 @@ function receive(raw){
   }
   $('hint').hidden=lobby
   $('hint').textContent=done?'Final scores':play?'Live scores':'Get ready'
+  const refocus=document.activeElement?.id==='ready'
   $('scores').replaceChildren(...sorted.map(p=>{
     const row=document.createElement('div')
     row.className='player'
     const icon=document.createElement('i'),score=document.createElement('b')
     icon.innerHTML='<svg viewBox="6 1 23 21" shape-rendering="crispEdges"><use href="#runner"/></svg>'
     icon.style.color=['#214bff','#ff6047','#009875','#e59b00','#9741ef','#dd4181','#009cc0','#444'][p.id]
-    score.textContent=p.offline?'Reconnecting…':lobby?(p===s.players[0]?'Host':'Ready'):p.score
-    row.append(icon,p.name+(p.id===s.you?' (you)':''),score)
+    row.append(icon,p.name+(p.id===s.you?' (you)':''))
+    if(lobby && p===s.players[0]){
+      const badge=document.createElement('span')
+      badge.className='host'
+      badge.textContent='Host'
+      row.append(badge)
+    }
+    if(lobby && p.id===s.you){
+      const toggle=document.createElement('button')
+      toggle.id='ready'
+      toggle.setAttribute('aria-pressed',String(p.ready))
+      toggle.textContent=p.ready?'✓ Ready':'Ready up'
+      toggle.title=p.ready?'Cancel ready':'Ready up'
+      toggle.onclick=()=>send({ready:!p.ready})
+      row.append(toggle)
+    }else{
+      score.textContent=p.offline?'Reconnecting…':lobby?(p.ready?'✓ Ready':'Not ready'):p.score
+      if(lobby && p.ready) score.className='ready'
+      row.append(score)
+    }
     return row
   }))
+  if(refocus) $('ready')?.focus({preventScroll:true})
 }
 $('answer').oninput=e=>{
   const value=e.target.value=e.target.value.replace(/\D/g,'')

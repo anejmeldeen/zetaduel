@@ -24,17 +24,21 @@ export function problem({ops,ranges}){
 
 export function hostGame(code,duration=null,countdown=3000){
   const room={code,members:[],phase:'lobby',until:0}
+  function canStart(){
+    return room.phase==='lobby' && room.members.length>=2 &&
+      room.members.every(p=>p.ready && !p.offline)
+  }
   function next(p){
     if(!room.config.shared) return problem(room.config)
     return room.deck[p.score]??=problem(room.config)
   }
   function broadcast(room){
-    const players=room.members.map(({id,name,score,offline})=>({id,name,score,offline}))
+    const players=room.members.map(({id,name,score,offline,ready})=>({id,name,score,offline,ready}))
     for(const p of room.members){
       if(p.offline) continue
       const q=room.phase==='play' ? (p.question??=next(p)) : null
       p.send(JSON.stringify({players,code:room.code,phase:room.phase,you:p.id,token:p.token,
-        config:room.config,left:room.until-Date.now(),question:q?.slice(0,3)}))
+        canStart:canStart(),config:room.config,left:room.until-Date.now(),question:q?.slice(0,3)}))
     }
   }
   function finish(room){
@@ -42,6 +46,7 @@ export function hostGame(code,duration=null,countdown=3000){
     broadcast(room)
   }
   return p=>{
+    p.ready=false
     let joined=false
     const error=message=>p.send(JSON.stringify({error:message}))
     p.on('data',raw=>{
@@ -83,11 +88,18 @@ export function hostGame(code,duration=null,countdown=3000){
       }else if(m.continue && room.phase==='done'){
         room.phase='lobby'
         room.members.forEach(x=>x.score=0)
+      }else if(typeof m.ready==='boolean' && room.phase==='lobby'){
+        p.ready=m.ready
       }else if(m.config && p===room.members[0] && room.phase==='lobby'){
         if(!valid(m.config)) return
+        const previous=room.config
+        if(previous.seconds===m.config.seconds && previous.shared===m.config.shared &&
+          JSON.stringify(previous.ops)===JSON.stringify(m.config.ops) &&
+          JSON.stringify(previous.ranges)===JSON.stringify(m.config.ranges)) return
         room.config=m.config
-      }else if(m.start && p===room.members[0] && room.members.filter(x=>!x.offline).length>=2 && room.phase==='lobby'){
-        room.members.forEach(x=>{x.score=0; x.question=null})
+        room.members.forEach(x=>x.ready=false)
+      }else if(m.start && p===room.members[0] && canStart()){
+        room.members.forEach(x=>{x.score=0; x.question=null; x.ready=false})
         room.deck=[]
         room.phase='count'
         room.until=Date.now()+countdown
@@ -107,6 +119,7 @@ export function hostGame(code,duration=null,countdown=3000){
     p.on('close',()=>{
       if(!joined || !room.members.includes(p)) return
       p.offline=true
+      p.ready=false
       p.expiry=setTimeout(remove,30000)
       broadcast(room)
     })
