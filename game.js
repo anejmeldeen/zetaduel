@@ -1,11 +1,12 @@
 function randomInt(min,max){
   return min+Math.floor(Math.random()*(max-min))
 }
-export const defaults={ops:[0,1,2,3],ranges:[[2,100,2,100],[2,12,2,100]],shared:false,seconds:120}
+export const defaults={mode:'classic',abilities:false,ops:[0,1,2,3],ranges:[[2,100,2,100],[2,12,2,100]],shared:false,seconds:120}
 
 export function valid(config){
   const {ops,ranges,seconds}=config||{}
-  return typeof config?.shared==="boolean" && Array.isArray(ops) && ops.length>0 && ops.length<=4 &&
+  return ['classic','relay','survival','primes'].includes(config?.mode) &&
+    typeof config.abilities==='boolean' && typeof config.shared==="boolean" && Array.isArray(ops) && ops.length>0 && ops.length<=4 &&
     new Set(ops).size===ops.length && ops.every(op=>[0,1,2,3].includes(op)) &&
     Array.isArray(ranges) && ranges.length===2 && ranges.every((r,i)=>
       Array.isArray(r) && r.length===4 &&
@@ -14,7 +15,13 @@ export function valid(config){
     [30,60,120,180,300,600].includes(seconds)
 }
 
-export function problem({ops,ranges}){
+const primes=[2,3,5,7,11,13]
+export function problem({ops,ranges,mode}){
+  if(mode==='primes'){
+    const factors=Array.from({length:randomInt(2,5)},()=>primes[randomInt(0,primes.length)])
+    const product=factors.reduce((a,b)=>a*b)
+    return [product,'factor',null,factors.sort((a,b)=>a-b).join('x')]
+  }
   const op=ops[randomInt(0,ops.length)]
   const [lo,hi,min,max]=ranges[op<2?0:1]
   const a=randomInt(op===3?Math.max(1,lo):lo,hi+1)
@@ -22,31 +29,148 @@ export function problem({ops,ranges}){
   return [[a,'+',b,a+b],[a+b,'−',b,a],[a,'×',b,a*b],[a*b,'÷',a,b]][op]
 }
 
+function correct(question,answer){
+  if(question[1]!=='factor') return answer===question[3]
+  if(typeof answer!=='string' || !/^\d{1,2}(x\d{1,2}){1,3}$/.test(answer)) return false
+  return answer.split('x').map(Number).sort((a,b)=>a-b).join('x')===question[3]
+}
+
 export function hostGame(code,duration=null,countdown=3000){
   const room={code,members:[],phase:'lobby',until:0}
   function canStart(){
-    return room.phase==='lobby' && room.members.length>=2 &&
+    const enough=room.members.length>=2 || ['classic','primes'].includes(room.config.mode)
+    return room.phase==='lobby' && enough &&
       room.members.every((p,index)=>!p.offline && (index===0 || p.ready))
   }
+  function reset(p){
+    Object.assign(p,{score:0,index:0,question:null,queue:[],source:null,until:0,
+      out:false,spent:false,ready:false,streak:[],target:0})
+  }
   function next(p){
+    const incoming=p.queue.shift()
+    p.source=incoming?.source??null
+    if(incoming) return incoming.problem
     if(!room.config.shared) return problem(room.config)
     return room.deck[p.score]??=problem(room.config)
   }
-  function broadcast(room){
-    const players=room.members.map(({id,name,score,offline,ready})=>({id,name,score,offline,ready}))
+  function survival(){
+    return room.config.mode==='survival'
+  }
+  function broadcast(){
+    const now=Date.now()
+    const players=room.members.map(({id,name,score,offline,ready,out,until})=>({
+      id,name,score,offline,ready,out,left:Math.max(0,until-now)
+    }))
     for(const p of room.members){
       if(p.offline) continue
-      const q=room.phase==='play' ? (p.question??=next(p)) : null
+      const playing=room.phase==='play' && !p.out
+      const q=playing ? (p.question??=next(p)) : null
       p.send(JSON.stringify({players,code:room.code,phase:room.phase,you:p.id,token:p.token,
-        canStart:canStart(),config:room.config,left:room.until-Date.now(),question:q?.slice(0,3)}))
+        canStart:canStart(),config:room.config,left:Math.max(0,(room.phase==='count'?room.until:p.until)-now),
+        streak:p.streak.map(t=>t+5000-now).filter(ms=>ms>0),
+        solo:room.solo,roundId:room.roundId,question:q?.slice(0,3)??null,index:p.index,ability:p.ability,spent:p.spent,
+        source:p.source,pending:p.queue.length,notice:room.notice,winners:room.winners}))
     }
   }
-  function finish(room){
-    room.phase='done'
-    broadcast(room)
+  function notice(text){
+    room.notice={text,at:Date.now()}
+  }
+  // Recompute the next expiry whenever an answer or ability changes a clock.
+  function advance(){
+    if(room.phase!=='play') return
+    clearTimeout(room.timer)
+    const now=Date.now()
+    const active=room.members.filter(p=>!p.out)
+    for(const p of active) if(p.until<=now) p.out=true
+    const alive=active.filter(p=>!p.out)
+    if(alive.length<=(survival()?1:0)){
+      room.phase='done'
+      const finalists=survival()?(alive.length?alive:active):room.members
+      const best=Math.max(...finalists.map(p=>p.score))
+      room.winners=finalists.filter(p=>p.score===best).map(p=>p.id)
+      return
+    }
+    room.timer=setTimeout(()=>{
+      advance()
+      broadcast()
+    },Math.min(...alive.map(p=>p.until))-now)
+  }
+  function start(){
+    room.solo=room.members.length===1
+    room.roundId=crypto.randomUUID()
+    room.members.forEach(reset)
+    room.deck=[]
+    room.winners=[]
+    room.notice=null
+    room.phase='count'
+    room.until=Date.now()+countdown
+    room.timer=setTimeout(()=>{
+      room.phase='play'
+      const now=Date.now()
+      room.limit=now+(duration??room.config.seconds*1000)
+      for(const p of room.members) p.until=survival()?Math.min(room.limit,now+15000):room.limit
+      advance()
+      broadcast()
+    },countdown)
+  }
+  function opponents(p){
+    const i=room.members.indexOf(p)
+    return [...room.members.slice(i+1),...room.members.slice(0,i)].filter(other=>!other.out)
+  }
+  function useAbility(p){
+    if(room.solo || !room.config.abilities || p.spent) return false
+    if(p.ability==='time'){
+      const until=Math.min(p.until+10000,survival()?room.limit:Infinity)
+      if(until===p.until) return false
+      notice(p.name+' +'+Math.ceil((until-p.until)/1000)+'s')
+      p.until=until
+    }else{
+      const targets=opponents(p)
+      if(!targets.length) return false
+      const a=randomInt(13,100), b=randomInt(13,100)
+      for(const other of targets){
+        other.queue.unshift({problem:[a,'×',b,a*b],source:p.name})
+      }
+      notice(p.name+' used Multiply!')
+    }
+    p.spent=true
+    return true
+  }
+  function solve(p){
+    const solved=p.question
+    p.index++
+    p.question=null
+    // An incoming challenge is a detour. Never send it back or skip a shared problem.
+    if(p.source){
+      p.source=null
+      notice(p.name+' cleared a challenge')
+      return
+    }
+    p.score++
+    const targets=opponents(p)
+    const rival=targets.length?targets[p.target++ % targets.length]:null
+    if(room.config.mode==='relay' && rival && rival.queue.length<2){
+      rival.queue.push({problem:solved,source:p.name})
+      notice(p.name+' → '+rival.name)
+    }
+    if(survival()){
+      const now=Date.now()
+      const gain=Math.min(room.limit-p.until,2000)
+      p.until+=gain
+      p.streak=p.streak.filter(t=>now-t<=5000)
+      p.streak.push(now)
+      const combo=p.streak.length===3
+      if(combo) p.streak=[]
+      if(rival){
+        const hit=combo?4:1
+        rival.until=Math.max(now,rival.until-hit*1000)
+        notice((combo?'Triple! ':'')+p.name+(gain?' +'+Math.ceil(gain/1000)+'s':'')+' · '+rival.name+' −'+hit+'s')
+      }
+    }
   }
   return p=>{
-    p.ready=false
+    reset(p)
+    p.ability="time"
     let joined=false
     const error=message=>p.send(JSON.stringify({error:message}))
     p.on('data',raw=>{
@@ -58,8 +182,8 @@ export function hostGame(code,duration=null,countdown=3000){
         if(index<0) return error('Your seat expired. Join a new room.')
         const old=room.members[index]
         clearTimeout(old.expiry)
-        const {id,name,score,question,token}=old
-        Object.assign(p,{id,name,score,question,token})
+        for(const key of ['id','name','score','question','token','queue','source','index',
+          'ability','spent','until','out','streak','target']) p[key]=old[key]
         room.members[index]=p
         joined=true
         old.disconnect?.()
@@ -72,6 +196,7 @@ export function hostGame(code,duration=null,countdown=3000){
         if(room.members.length>=8) return error('Room full. Try another code.')
         if(room.members.some(x=>x.name.toLowerCase()===name.toLowerCase())) return error('That name is taken.')
         if(m.create){
+          room.solo=false
           room.config=defaults
           if(!valid(room.config)) return error('Check your game settings.')
         }
@@ -85,43 +210,49 @@ export function hostGame(code,duration=null,countdown=3000){
       else if(m.exit && room.phase==='lobby'){
         remove()
         return
+      }else if(m.replay && room.solo && room.phase==='done'){
+        start()
       }else if(m.continue && room.phase==='done'){
         room.phase='lobby'
-        room.members.forEach(x=>x.score=0)
+        room.solo=false
+        room.members.forEach(reset)
+        room.notice=null
+        room.winners=[]
+      }else if(room.phase==='lobby' && room.config.abilities && ['time','multiply'].includes(m.equip)){
+        p.ability=m.equip
       }else if(typeof m.ready==='boolean' && room.phase==='lobby' && p!==room.members[0]){
         p.ready=m.ready
       }else if(m.config && p===room.members[0] && room.phase==='lobby'){
+        m.config={...defaults,...m.config}
         if(!valid(m.config)) return
         const previous=room.config
-        if(previous.seconds===m.config.seconds && previous.shared===m.config.shared &&
+        if(previous.mode===m.config.mode && previous.abilities===m.config.abilities && previous.seconds===m.config.seconds && previous.shared===m.config.shared &&
           JSON.stringify(previous.ops)===JSON.stringify(m.config.ops) &&
           JSON.stringify(previous.ranges)===JSON.stringify(m.config.ranges)) return
         room.config=m.config
         room.members.forEach(x=>x.ready=false)
       }else if(m.start && p===room.members[0] && canStart()){
-        room.members.forEach(x=>{x.score=0; x.question=null; x.ready=false})
-        room.deck=[]
-        room.phase='count'
-        room.until=Date.now()+countdown
-        room.timer=setTimeout(()=>{
-          room.phase='play'
-          const ms=duration??room.config.seconds*1000
-          room.until=Date.now()+ms
-          room.timer=setTimeout(()=>finish(room),ms)
-          broadcast(room)
-        },countdown)
-      }else if(room.phase==='play' && Date.now()<room.until && m.index===p.score && m.answer===p.question[3]){
-        p.score++
-        p.question=null
+        start()
+      }else if(room.phase==='play'){
+        if(p.out) return
+        if(Date.now()>=p.until){
+          advance()
+        }else if(m.activate===true){
+          if(!useAbility(p)) return
+          advance()
+        }else if(m.index===p.index && p.question && correct(p.question,m.answer)){
+          solve(p)
+          advance()
+        }else return
       }else return
-      broadcast(room)
+      broadcast()
     })
     p.on('close',()=>{
       if(!joined || !room.members.includes(p)) return
       p.offline=true
       p.ready=false
       p.expiry=setTimeout(remove,30000)
-      broadcast(room)
+      broadcast()
     })
     function remove(){
       if(!room.members.includes(p)) return
@@ -133,7 +264,8 @@ export function hostGame(code,duration=null,countdown=3000){
         return
       }
       room.members[0].ready=false
-      broadcast(room)
+      advance()
+      broadcast()
     }
   }
 }

@@ -2,7 +2,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:#fafaf7;color:#191a1b;font:16px 'Helvetica Neue',Arial,sans-serif;display:grid;place-items:center;min-height:100svh}
 main{width:min(92vw,510px);text-align:center;padding:28px 0}
-#art{width:290px;max-width:90%;margin:auto;background:radial-gradient(#dededb 1px,transparent 1px) center/13px 13px;padding:12px 26px}
+#art{display:block;width:min(384px,100%);height:auto;margin:auto;image-rendering:pixelated}
 svg{display:block}
 h1,h2,header{font:normal min(23vw,116px)/.9 pixel;margin:0}
 span{color:#214bff}
@@ -131,3 +131,93 @@ dialog{padding:16px}
 #ready[aria-pressed=true]{background:#e0f5e8;color:#12663b}
 [data-phase=lobby] .player b{white-space:nowrap}
 [data-phase=lobby] .player b.ready{color:#12663b}
+
+/* Lobby modes and one-use abilities */
+#setup{padding:16px 0;border-bottom:1px solid #dadad6}
+#modes{display:flex;gap:5px}
+#modes button,#equipment button{height:38px;font-size:15px;padding:0 4px;border-radius:8px;background:transparent}
+#modes button[aria-pressed=true],#equipment button[aria-pressed=true]{background:#e8edff;border-color:#acbbff;color:#173fda}
+#modes button:disabled{width:auto;padding:0 14px;opacity:1}
+#modeHint,#equipmentHint{font-size:14px;color:#606167;line-height:1.4;text-align:left;margin-top:9px}
+#equipment{margin-top:14px}
+#equipment strong{font-size:15px;font-weight:500;margin-right:6px}
+#abilities{flex:none}
+#groups{margin-top:12px}
+#options{max-height:94svh;overscroll-behavior:contain}
+#room[data-phase=play] .urgent{color:#ce382b}
+#roundInfo{font-size:14px;color:#626269;margin-top:8px;overflow-wrap:anywhere}
+#room[data-phase=play] h2{margin:0}
+#math.factor{font-size:clamp(21px,5.8vw,32px)}
+#math.factor input{width:7em}
+#battle{display:flex;gap:8px;align-items:center;justify-content:center;margin:0 auto 14px}
+#notice{font-size:14px;color:#214bff;overflow-wrap:anywhere}
+#activate{background:#214bff;color:white;width:auto;font-size:15px;font-weight:500;height:42px;flex:none;padding:0 14px;border:0}
+#activate:disabled{background:#e8e8e4;color:#636369;opacity:1}
+#room[data-phase=play] .player{padding:10px 0}
+.player time{margin-left:auto;font-size:14px;color:#55565e;font-variant-numeric:tabular-nums}
+.player time+b{margin-left:0;min-width:2em;text-align:right}
+#room .winner{color:#214bff;font-weight:600}
+#pad{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;user-select:none;-webkit-user-select:none}
+#pad button{touch-action:manipulation;font-size:25px;height:clamp(44px,7svh,64px);border:1px solid #dededa;box-shadow:0 2px 0 #dededa;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent}
+#pad button:active{background:#dfe7ff;color:#214bff;box-shadow:none;transform:translateY(2px)}
+#pad #extra,#pad button:last-child{background:#e9eeff;color:#214bff;border-color:transparent}
+#room.keypad #answer{outline:2px solid #214bff;caret-color:transparent}
+#room.keypad #math{font-size:clamp(21px,6.1vw,32px);margin:14px auto}
+#room.keypad #battle{min-height:42px}
+#room.keypad #hint{margin:14px auto 6px;font-size:13px}
+#room.keypad #scores{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+#room.keypad .player{font-size:13px;gap:5px;min-width:0;padding:8px 0}
+#room.keypad .player i{width:18px;height:17px}
+#room.keypad .player b{font-size:15px;min-width:0}
+#room.keypad .player time{font-size:12px}
+#room:not([data-phase=lobby]) #actions:has(#start[hidden]){display:none}
+main:has(.keypad){padding:10px 0}
+@media(max-width:500px){
+  #modes button,#equipment button{font-size:14px}
+  #settings,#start{font-size:15px}
+  #room[data-phase=lobby] .player{padding-block:10px;gap:7px}
+  #room[data-phase=lobby] .player b{white-space:normal;text-align:right}
+  #room #actions{margin-top:16px}
+  #setup{padding:12px 0}
+  #modeHint,#equipmentHint,#notice{font-size:13px}
+  #room.keypad .player time{white-space:nowrap}
+  #options{padding:16px}
+  #rules h2{font-size:36px;margin-bottom:8px}
+  #rules .group,#rules .shared{padding-top:10px}
+  #rules .group{padding-bottom:10px}
+}
+@media(orientation:landscape) and (max-height:530px){
+  #room.keypad{max-width:94vw;width:94vw;display:grid;grid-template-columns:1fr 1fr;gap:0 18px;align-items:center}
+  main:has(.keypad){width:94vw}
+  #room.keypad #pad{grid-area:1/2/7/3}
+  #room.keypad #math{font-size:3vw}
+  #room.keypad #scores{grid-template-columns:1fr}
+}
+#room.keypad #roundInfo{min-height:2.4em;display:grid;place-items:center;margin:0}
+#room.keypad #notice{font-size:12px;line-height:14px;max-height:42px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#room.keypad #battle{height:42px}
+#room.keypad #activate{padding:0 10px;font-size:14px}
+#room.keypad #math{margin:6px auto 14px}
+#room.keypad .player time{color:#636574;font-size:11px}
+#room.keypad .player time+b{border-left:1px solid #d6d6d1;padding-left:6px}
+#room.keypad #answer{font-size:inherit}
+#room.keypad #math.factor #answer{width:7em}
+#room.keypad #math.factor{font-size:clamp(19px,5.8vw,31px)}
+#room.keypad #math.factor strong{white-space:nowrap}
+#best{font:32px/1 pixel;color:#214bff}
+#history:not(:empty){display:flex;align-items:end;justify-content:center;gap:7px;margin:20px auto 0}
+#history div{width:30px;font-size:13px;color:#606167}
+#history div:after{content:'';display:block;background:#d5dcfa;border-radius:4px 4px 0 0;height:calc(4px + var(--height));margin-top:4px}
+#history .current:after{background:#214bff}
+#replay{height:50px}
+#room.solo[data-phase=play] #scores{display:block;margin:18px auto 0}
+#room.solo[data-phase=play] .player{justify-content:center;font-size:16px;border:0;gap:8px}
+#room.solo[data-phase=play] .player b{margin:0;color:#214bff;font-size:20px}
+#room.keypad .playerName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#room.keypad .player b{font-variant-numeric:tabular-nums}
+#room.keypad .player time{flex:none}
+#room.keypad .player b{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+@media(orientation:landscape) and (max-height:530px){
+  #room.keypad #math.factor{font-size:2.9vw}
+  #room.keypad #pad{position:sticky;top:10px;align-self:start}
+}

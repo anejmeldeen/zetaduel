@@ -5,10 +5,10 @@
 <body>
 <main>
 <section id="home">
-<div id="art" aria-hidden="true"><svg viewBox="0 0 80 22" shape-rendering="crispEdges">
+<svg width="0" height="0" aria-hidden="true">
 <defs><g id="runner"><path fill="currentColor" d="M10 4h3V2h10v2h3v3h2v9h-3v2h-3v3h-5v-3h-5v2H7v-4h3v-2H7V8h3zM0 7h5v1H0zm2 4h3v1H2z"/><path fill="white" d="M16 7h4v6h-4zm7 0h4v6h-4z"/><path d="M18 9h2v4h-2zm7 0h2v4h-2z"/></g></defs>
-<use href="#runner" color="#214bff"/><use href="#runner" transform="translate(80 0) scale(-1 1)" color="#ff6047"/>
-<path fill="#ffb400" d="M40 1h6l-6 8h5L35 21l3-9h-4z"/></svg></div>
+</svg>
+<canvas id="art" width="192" height="62" aria-hidden="true"></canvas>
 <h1>Zeta<span>Duel</span></h1>
 <form id="entry" novalidate>
 <input id="nickname" placeholder="Your name" aria-label="Your name" maxlength="16" required autocomplete="off">
@@ -37,19 +37,40 @@
 <div id="invite"><div><div class="caption">Room code</div><h2 id="title"></h2></div>
 <button id="copy">Copy invite link</button></div>
 <input id="inviteLink" aria-label="Invite link to copy" readonly hidden>
+<div id="setup" hidden>
+<div id="modes" aria-label="Game mode" role="group"></div>
+<div id="modeHint"></div>
+<div id="equipment" hidden>
+<div class="line"><strong>Ability</strong>
+<button data-equip="time">+10 seconds</button><button data-equip="multiply">Multiply</button></div>
+<div id="equipmentHint"></div>
+</div>
+</div>
+<div id="roundInfo" hidden></div>
 <div id="math" hidden><strong id="question"></strong> <input id="answer" aria-label="Answer" inputmode="numeric" maxlength="6" autocomplete="off"></div>
+<div id="battle" hidden>
+<div id="notice" role="status"></div>
+<button id="activate"></button>
+</div>
+<div id="pad" hidden aria-label="Number pad"></div>
 <p id="hint"></p>
 <div id="scores"></div>
-<div class="line" id="actions"><button type="button" id="settings">Game settings</button><button id="start">Start match</button></div>
+<section id="record" hidden>
+<div id="best"></div>
+<div id="history" aria-label="Recent solo scores"></div>
+</section>
+<div class="line" id="actions"><button type="button" id="settings">Game settings</button><button id="replay" hidden>Play again</button><button id="start">Start match</button></div>
 <button id="leave">← Exit lobby</button>
 </section></main>
 <dialog id="options">
 <form id="rules" novalidate>
 <h2>Game settings</h2>
+<label class="shared"><input id="abilities" type="checkbox">One ability per player</label>
+<div class="note">Gain 10 seconds or send a tough multiplication to everyone.</div>
 <div id="groups"></div>
 <label class="shared"><input id="shared" type="checkbox">Same questions</label>
 <div class="note">Everyone gets the same sequence at their own pace.</div>
-<fieldset class="duration"><legend>Duration</legend>
+<fieldset class="duration"><legend id="durationTitle">Duration</legend>
 <div id="seconds">
 <label><input type="radio" name="seconds" value="30">30s</label>
 <label><input type="radio" name="seconds" value="60">1m</label>
@@ -61,5 +82,5 @@
 <small role="alert" class="feedback" id="invalid"></small>
 <div class="line"><button type="button" id="reset">Reset</button><button type="button" id="cancel">Cancel</button><button id="save">Save</button></div>
 </form></dialog>
-<script src="app.js"></script>
+<script src="app.js"></script><script src="duel.js"></script>
 </body></html>
