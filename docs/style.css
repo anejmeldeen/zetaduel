@@ -1,8 +1,9 @@
 @font-face{font-family:pixel;src:url(jersey-10.woff2) format("woff2");font-display:block}
 *{box-sizing:border-box}
-body{margin:0;background:#fafaf7;color:#191a1b;font:16px 'Helvetica Neue',Arial,sans-serif;display:grid;place-items:center;min-height:100svh}
-main{width:min(92vw,510px);text-align:center;padding:28px 0}
-#art{display:block;width:min(384px,100%);height:auto;margin:auto;image-rendering:pixelated}
+body{margin:0;background:#fafaf7;color:#191a1b;font:16px 'Helvetica Neue',Arial,sans-serif}
+/* Keep browser-injected siblings out of the game's centering calculation. */
+main{display:flex;flex-direction:column;justify-content:center;min-height:100vh;min-height:100svh;width:min(92vw,510px);margin-inline:auto;text-align:center;padding:28px 0}
+#art{display:block;width:100%;height:100%;image-rendering:pixelated}
 svg{display:block}
 h1,h2,header{font:normal min(23vw,116px)/.9 pixel;margin:0}
 span{color:#214bff}
@@ -109,7 +110,7 @@ dialog{padding:16px}
 .choices>div:first-child{display:flex;flex-direction:column}
 #create{margin:auto 0;height:64px}
 #tools{margin-bottom:24px}
-#room{max-width:440px;margin:auto}
+#room{width:100%;max-width:440px;margin-inline:auto}
 #room:is([data-phase=lobby],[data-phase=watch]) #invite{display:flex;align-items:center;justify-content:space-between;text-align:left;border-block:1px solid #dadad6;padding:18px 0;background:radial-gradient(#dededb .8px,transparent 1px) center/15px 15px}
 .caption{display:none}
 :is([data-phase=lobby],[data-phase=watch]) .caption{display:block;font:500 13px Helvetica,Arial,sans-serif;color:#616167}
@@ -141,7 +142,7 @@ dialog{padding:16px}
 #stars svg{flex:none}
 #starCount{min-width:14px;text-align:center}
 #home h1{height:.9em;white-space:nowrap;overflow:clip}
-#home picture{display:block}
+#home picture{display:block;width:min(384px,100%);aspect-ratio:192/62;margin-inline:auto}
 .choices h3{overflow:clip}
 #error{justify-content:center}
 #best.feedback{font:500 16px/1.4 Helvetica,Arial,sans-serif;justify-content:center}

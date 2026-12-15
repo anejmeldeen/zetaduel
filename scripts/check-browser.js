@@ -15,6 +15,14 @@ async function menu(width,height){
   page.on('pageerror',error=>errors.push(error))
   await page.addInitScript(()=>{
     window.shifts=[]
+    window.menuTops=new Set()
+    function sample(){
+      if(!window.menuTops) return
+      const input=document.querySelector('#nickname')
+      if(input && input.getClientRects().length) window.menuTops.add(input.getBoundingClientRect().top)
+      requestAnimationFrame(sample)
+    }
+    requestAnimationFrame(sample)
     new PerformanceObserver(list=>{
       for(const item of list.getEntries()) if(!item.hadRecentInput) window.shifts.push(item.value)
     }).observe({type:'layout-shift',buffered:true})
@@ -31,9 +39,17 @@ async function menu(width,height){
   const bounds=()=>page.locator('#art,#nickname,#create,#join,#code').evaluateAll(
     elements=>elements.map(el=>el.getBoundingClientRect().toJSON()))
   const before=await bounds()
+  // Browser extensions can append an empty root outside the game after first paint.
+  await wait(500)
+  await page.evaluate(()=>document.body.append(document.createElement('div')))
   await page.waitForFunction(()=>document.fonts.status==='loaded' && document.querySelector('#starCount').textContent==='12')
   await wait(100)
   assert.deepEqual(await bounds(),before)
+  assert.equal(await page.evaluate(()=>{
+    const count=window.menuTops.size
+    window.menuTops=null
+    return count
+  }),1)
   assert.deepEqual(await page.evaluate(()=>window.shifts),[])
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   console.log('Stable menu at '+width+'px')
