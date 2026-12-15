@@ -16,11 +16,10 @@ input:focus{outline:2px solid #214bff}
 #create,#start{background:#214bff;color:white;border:none;margin:12px auto}
 #create:hover,#start:hover{background:#143cde}
 button:disabled{opacity:.5;cursor:default}
-.line,header,.player{display:flex;align-items:center;gap:10px}
+.line,.player{display:flex;align-items:center;gap:10px}
 #code{text-transform:uppercase}
 #code::placeholder{text-transform:none}
 small{display:block;margin:18px auto;color:#b53020}
-header{font-size:36px;gap:0;margin-bottom:38px}
 #leave,#copy{width:auto;height:38px;font-size:14px;background:transparent}
 #leave{margin-left:auto}
 h2{font-size:clamp(40px,14vw,74px);overflow-wrap:anywhere;margin-bottom:16px}
@@ -85,7 +84,6 @@ dialog{padding:16px}
 #create{margin:auto 0;height:64px}
 #tools{margin-bottom:24px}
 #room{max-width:440px;margin:auto}
-#room header{display:block;font:clamp(60px,16vw,82px)/1 pixel;margin:0 auto 30px}
 #room[data-phase=lobby] #invite{display:flex;align-items:center;justify-content:space-between;text-align:left;border-block:1px solid #dadad6;padding:18px 0;background:radial-gradient(#dededb .8px,transparent 1px) center/15px 15px}
 .caption{display:none}
 [data-phase=lobby] .caption{display:block;font:500 13px Helvetica,Arial,sans-serif;color:#616167}
@@ -100,4 +98,6 @@ dialog{padding:16px}
 #start:disabled{background:#e8e8e4;color:#78787b;opacity:1}
 #leave{margin:16px auto 0;color:#64646a;border:none}
 #leave:hover{color:#ac3420}
-#room:not([data-phase=lobby]) header{font-size:54px}
+.github{display:inline-flex;align-items:center;gap:7px;color:#57585f;font:23px/1 pixel;text-decoration:none;padding:8px 10px}
+.github:hover,.github:focus-visible{color:#214bff}
+#room[data-phase=lobby] #invite{border-top:0}
