@@ -548,7 +548,8 @@ function receive(raw){
       star.setAttribute('aria-hidden','true')
       star.innerHTML='<svg viewBox="0 0 11 11" shape-rendering="crispEdges"><path fill="currentColor" d="M5 0h1v2h1v2h4v1h-1v1H9v1H8v2h1v2H7v-1H6V9H5v1H4v1H2V9h1V7H2V6H1V5H0V4h4V2h1z"/></svg>'
       if(!previous?.players.some(x=>x.id===p.id && x.ready)) star.classList.add('new')
-      row.prepend(star)
+      if(host) icon.append(star)
+      else row.prepend(star)
     }
     if(lobby && p.id===s.you){
       const toggle=document.createElement('button')
@@ -571,11 +572,12 @@ function receive(raw){
       if(lobby && host){
         const button=document.createElement('button')
         button.className='kick'
-        button.textContent='Kick'
-        button.setAttribute('aria-label','Kick '+p.name)
+        button.innerHTML='<svg viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M0 0h2v1h1v1h2V1h1V0h2v2H7v1H6v2h1v1h1v2H6V7H5V6H3v1H2v1H0V6h1V5h1V3H1V2H0z"/></svg>'
+        button.title='Kick '+p.name
+        button.setAttribute('aria-label',button.title)
         button.setAttribute('aria-haspopup','dialog')
         button.onclick=()=>confirmKick(p)
-        row.append(button)
+        row.prepend(button)
       }
     }
     return row

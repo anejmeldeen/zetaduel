@@ -13,7 +13,7 @@
 
 Your first color is random. Click your lobby character to pick another one. Your tab remembers your color across rooms and refreshes. If someone has it, you get a random free color and the tab remembers that one.
 
-Only the host can change room settings. Guests can view the current rules. The host chooses a mode, time limit, arithmetic ranges, and whether to share a question sequence. Everyone progresses at their own pace. Changing the settings resets readiness. Guests ready up before the host starts. The host can use **Kick** in the lobby to remove a guest and free their seat. They can join again with the room code.
+Only the host can change room settings. Guests can view the current rules. The host chooses a mode, time limit, arithmetic ranges, and whether to share a question sequence. Everyone progresses at their own pace. Changing the settings resets readiness. Guests ready up before the host starts. The host can click the pixel **×** to the left of a guest and confirm **Kick player** to free their seat. They can join again with the room code.
 
 Join a room during a countdown or match to **spectate**. You can watch each player's current problem, score and clock. Spectators take one of the eight seats and can play next round. They cannot score, activate abilities or change the match.
 

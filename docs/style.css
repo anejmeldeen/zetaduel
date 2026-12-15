@@ -293,8 +293,11 @@ main:has(.keypad){padding:10px 0}
   #room[data-phase=watch] .problem{font-size:14px}
 }
 
-.kick{width:auto;flex:none;padding:0 11px;height:36px;font-size:14px;color:#ac3420;background:transparent;border-color:#e6cbc6}
-.kick:hover,.kick:focus-visible{background:#ffede8;color:#a12c19;border-color:#d88679}
+#room[data-phase=lobby] #scores:has(.kick) .player{padding-left:48px}
+.kick{position:absolute;left:0;display:grid;place-items:center;width:36px;height:40px;padding:0;background:transparent;border:0;color:#80818a}
+.kick svg{width:14px}
+.kick:hover,.kick:focus-visible{background:#ffede8;color:#ac3420}
+.player i .ready-star{left:-7px;top:-7px;width:16px;pointer-events:none;filter:drop-shadow(0 1px #fafaf7) drop-shadow(1px 0 #fafaf7)}
 #kickDialog{max-width:350px;text-align:center}
 #kickTitle{font-size:42px}
 #kickDialog .line{justify-content:center}
