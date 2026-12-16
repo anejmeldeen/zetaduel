@@ -60,7 +60,7 @@ export function hostGame(code,duration=null,countdown=3000){
     const incoming=p.queue.shift()
     p.source=incoming?.source??null
     if(incoming) return incoming.problem
-    if(room.config.shared) return room.deck[p.position]??=problem(room.config)
+    if(room.solo || room.config.shared) return room.deck[p.position]??=problem(room.config)
     const question=p.ahead??problem(room.config)
     p.ahead=null
     return question
@@ -70,7 +70,7 @@ export function hostGame(code,duration=null,countdown=3000){
     if(incoming) return {question:incoming.problem.slice(0,3),source:incoming.source}
     // Challenges and bonus points do not advance the shared sequence.
     const index=p.position+(p.source?0:1)
-    const question=room.config.shared
+    const question=room.solo || room.config.shared
       ? (room.deck[index]??=problem(room.config))
       : (p.ahead??=problem(room.config))
     return {question:question.slice(0,3),source:null}
@@ -100,6 +100,9 @@ export function hostGame(code,duration=null,countdown=3000){
         canStart:canStart(),config:room.config,left:Math.max(0,(room.phase==='count'?room.until:p.until)-now),
         streak:p.streak.map(t=>t+5000-now).filter(ms=>ms>0),
         solo:room.solo && !p.waiting,roundId:room.roundId,question:watch[p.id]??null,
+        restart:playing && room.solo && p.index===0?{
+          roundId:room.restart.roundId,questions:room.restart.questions.map(q=>q.slice(0,3))
+        }:undefined,
         watch:p.waiting?watch:undefined,index:p.index,ability:p.ability,spent:p.spent,
         preview:playing?preview(p):null,effectLeft:Math.max(0,p.effectUntil-now),charges:p.charges,
         source:p.source,pending:p.queue.length,notice:room.notice,winners:room.winners}))
@@ -131,23 +134,28 @@ export function hostGame(code,duration=null,countdown=3000){
       broadcast()
     },Math.min(...alive.map(p=>p.until))-now)
   }
-  function beginPlay(){
+  function beginPlay(elapsed=0){
     room.phase='play'
     const now=Date.now()
-    room.limit=now+(duration??room.config.seconds*1000)
+    room.limit=now+(duration??room.config.seconds*1000)-elapsed
     for(const p of participants()) p.until=survival()?Math.min(room.limit,now+15000):room.limit
     advance()
   }
-  function start(){
+  function start(opening,elapsed=0){
     clearTimeout(room.timer)
     const players=participants()
     room.solo=players.length===1
-    room.roundId=crypto.randomUUID()
+    room.roundId=opening?.roundId??crypto.randomUUID()
     players.forEach(reset)
-    room.deck=[]
+    room.deck=opening?.questions??[]
     room.winners=[]
     room.notice=null
-    if(room.solo) return beginPlay()
+    if(room.solo){
+      // Prepare the next reload while connected. Only visible operands leave the room.
+      room.restart={roundId:crypto.randomUUID(),
+        questions:Array.from({length:12},()=>problem(room.config))}
+      return beginPlay(elapsed)
+    }
     room.phase='count'
     room.until=Date.now()+countdown
     room.timer=setTimeout(()=>{
@@ -257,8 +265,13 @@ export function hostGame(code,duration=null,countdown=3000){
         joined=true
         old.disconnect?.()
         // The clock can expire while the solo player's page is reloading.
-        const finishedDuringReload=room.phase==='done' && m.restartSolo===room.roundId
-        if(room.solo && !p.waiting && (room.phase==='play' || finishedDuringReload)) start()
+        const restart=m.restartSolo===room.roundId
+        if(room.solo && !p.waiting && (room.phase==='play' || (room.phase==='done' && restart))){
+          const elapsed=Number.isInteger(m.elapsed)?Math.max(0,Math.min(15000,m.elapsed)):0
+          // Another refresh before the first reply can request the same opening twice.
+          if(room.phase==='play' && m.opening===room.roundId && p.index===0) beginPlay(elapsed)
+          else start(restart?room.restart:undefined,restart?elapsed:0)
+        }
       }else if(!joined){
         if(m.create && room.members.length) return error('Code in use. Try again.')
         if(!m.create && !room.members.length) return error('Room not found. Check your code.')

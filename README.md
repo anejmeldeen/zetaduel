@@ -45,8 +45,10 @@ With Node 22 or newer, run `npm ci`, then `npm start`. Open http://localhost:878
 
 The browser gets one upcoming question with each update. It can display that question immediately while the room verifies the answer and updates scores. If an incoming challenge changes the next question in transit, the room's question takes priority.
 
+At the start of a solo attempt, the room also prepares the first 12 problems of the next restart. The tab stores their operands in session storage alongside the seat. On reload, the board accepts input while reconnecting. The room checks buffered answers in order once it confirms the round.
+
 The voxel animation is pre-rendered. Run `npm run art` after editing `scripts/render-duel.js` to regenerate the WebP loop and the still frame for reduced motion.
 
-Cloudflare Workers serves the assets in docs. Each room uses a Durable Object with WebSockets. The first remaining player inherits start controls. Refreshing restores your seat for 30 seconds. **Exit lobby** releases it immediately. Rooms exist in memory and end when empty or when the Worker restarts.
+Wrangler builds the files in `docs` into `dist` for development and deployment. The HTML includes the game code and styles so the browser can render the board in one request. Each room uses a Cloudflare Durable Object with WebSockets. The first remaining player inherits start controls. Refreshing restores your seat for 30 seconds. **Exit lobby** releases it immediately. Rooms exist in memory and end when empty or when the Worker restarts.
 
 Deploy with `npx wrangler login` and `npm run deploy`. The configuration uses SQLite-backed Durable Objects for Free plan compatibility.

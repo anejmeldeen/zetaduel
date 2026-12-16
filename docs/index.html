@@ -2,19 +2,19 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ZetaDuel</title>
 <link rel="preload" href="jersey-10.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="app.js?v=solo-1">
+<link rel="modulepreload" href="app.js?v=solo-2">
 <link rel="modulepreload" href="keypad.js">
 <link rel="modulepreload" href="answers.js">
 <link rel="stylesheet" href="style.css?v=lobby-2">
 <body>
 <main>
-<section id="home">
+<section id="home" hidden>
 <svg width="0" height="0" aria-hidden="true">
 <defs><g id="runner"><path fill="currentColor" d="M10 4h3V2h10v2h3v3h2v9h-3v2h-3v3h-5v-3h-5v2H7v-4h3v-2H7V8h3zM0 7h5v1H0zm2 4h3v1H2z"/><path fill="white" d="M16 7h4v6h-4zm7 0h4v6h-4z"/><path d="M18 9h2v4h-2zm7 0h2v4h-2z"/></g></defs>
 </svg>
 <picture>
 <source media="(prefers-reduced-motion: reduce)" srcset="duel-still.webp">
-<img id="art" width="192" height="62" alt="" src="duel.webp" fetchpriority="high">
+<img id="art" width="192" height="62" alt="" src="duel.webp" loading="lazy" fetchpriority="high">
 </picture>
 <h1>Zeta<span>Duel</span></h1>
 <form id="entry" novalidate>
@@ -107,5 +107,5 @@ Show keypad
 <small role="alert" class="feedback" id="invalid"></small>
 <div class="line"><button type="button" id="reset">Reset</button><button type="button" id="cancel">Cancel</button><button id="save">Save</button></div>
 </form></dialog>
-<script type="module" src="app.js?v=solo-1"></script>
+<script type="module" src="app.js?v=solo-2"></script>
 </body></html>

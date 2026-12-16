@@ -2,12 +2,16 @@ import {matches,confirmed} from './answers.js'
 import {keypadPreference} from './keypad.js'
 
 const $=id=>document.getElementById(id)
-let peer,send,state,deadline,timeout,preview
+let peer,send,state,deadline,timeout,preview,restoring
 const invite=new URLSearchParams(location.search).get('room')
 $('code').value=invite||''
 $('nickname').value=sessionStorage.nickname||''
 $('leave').onclick=()=>{
   if(state && !state.watch && ['count','play'].includes(state.phase)){
+    if(restoring){
+      restoring.leave=true
+      return
+    }
     send({lobby:true})
     return
   }
@@ -70,7 +74,7 @@ function showMenu(message){
   const old=peer
   peer=null
   old?.close()
-  state=preview=null
+  state=preview=restoring=null
   updatePad()
   $('home').hidden=false
   $('room').hidden=true
@@ -103,10 +107,21 @@ function connect(code,hello){
   timeout=setTimeout(()=>showMenu('Could not connect. Check your network and try again.'),15000)
   const client=peer=new WebSocket(location.origin.replace(/^http/,'ws')+'/room/'+code)
   send=m=>client.send(JSON.stringify(m))
-  client.onopen=()=>{if(peer===client) send(hello)}
+  client.onopen=()=>{
+    if(peer!==client) return
+    if(restoring){
+      hello.opening=state.roundId
+      hello.elapsed=Math.round(performance.now()-restoring.started)
+    }
+    send(hello)
+  }
   client.onmessage=e=>{if(peer===client) receive(e.data)}
   client.onclose=()=>{if(peer===client) showMenu('Disconnected. Please try again.')}
 }
+// A socket closing as the old page unloads shouldn't switch it back to the menu.
+window.addEventListener('pagehide',e=>{
+  if(!e.persisted && peer) peer.onclose=null
+})
 $('code').onkeydown=e=>{
   if(e.key==='Enter'){e.preventDefault();$('join').click()}
 }
@@ -305,9 +320,21 @@ function typeAnswer(raw){
   const factor=state.question[1]==='factor'
   const value=factor?raw.replace(/[Xx* ·]/g,'×').replace(/[^0-9×]/g,''):raw.replace(/\D/g,'')
   if($('answer').value!==value) $('answer').value=value
-  if(!value || preview || peer.readyState!==WebSocket.OPEN) return
+  if(!value || preview || (!restoring && peer.readyState!==WebSocket.OPEN)) return
   const answer=factor?value.replaceAll('×','x'):Number(value)
   if(!matches(state.question,answer)) return
+  if(restoring){
+    // Advance locally until the room catches up. Leave the last input intact
+    // if we exhaust the opening, so it can still be submitted on reconnect.
+    const next=restoring.questions[state.index+1]
+    if(!next || restoring.leave) return
+    restoring.answers.push(answer)
+    state.question=next
+    state.index++
+    $('player-'+state.you).querySelector('b').textContent=state.index
+    displayQuestion(next)
+    return
+  }
   send({index:state.index,answer})
   if(state.preview){
     preview={...state.preview,roundId:state.roundId,index:state.index+1}
@@ -429,6 +456,12 @@ function watchedProblem(question){
 function activeSoloRound(s){
   return s?.solo && s.phase==='play'?s.roundId:undefined
 }
+function restoreSolo({code,token,solo}){
+  const {config,player,roundId,questions}=solo
+  restoring={started:performance.now(),questions,answers:[],sent:0}
+  render({code,token,config,roundId,solo:true,phase:'play',index:0,
+    players:[player],you:player.id,question:questions[0],left:config.seconds*1000})
+}
 function receive(raw){
   const s=JSON.parse(raw)
   if(s.feedback) return notify(s.feedback)
@@ -438,11 +471,38 @@ function receive(raw){
     return showMenu(s.error)
   }
   const restartSolo=activeSoloRound(s)
-  if(state?.token!==s.token || activeSoloRound(state)!==restartSolo){
-    sessionStorage.seat=JSON.stringify({code:s.code,token:s.token,restartSolo})
+  if(state?.token!==s.token || activeSoloRound(state)!==restartSolo || (restoring && s.restart)){
+    const solo=s.restart && {...s.restart,config:s.config,player:me(s)}
+    sessionStorage.seat=JSON.stringify({code:s.code,token:s.token,restartSolo,solo})
   }
   if(!state || me(state).color!==me(s).color) sessionStorage.setItem('zetaduel.color',me(s).color)
   clearTimeout(timeout)
+  let retryInput=false
+  if(restoring){
+    const {questions,answers,leave}=restoring
+    const expected=questions[s.index]
+    if(restartSolo!==state.roundId || !expected || !s.question?.every((v,i)=>v===expected[i])){
+      // The seat has changed. Never carry input over to a different game.
+      state=null
+    }else if(leave){
+      send({lobby:true})
+    }else if(s.index<answers.length){
+      // WebSockets preserve order. Let the room check all buffered solves
+      // without waiting another round trip per answer or rewinding the board.
+      while(restoring.sent<answers.length){
+        const index=restoring.sent++
+        send({index,answer:answers[index]})
+      }
+      return
+    }else{
+      retryInput=!questions[s.index+1]
+    }
+    restoring=null
+  }
+  render(s)
+  if(retryInput) typeAnswer($('answer').value)
+}
+function render(s){
   const host=s.players[0].id===s.you
   const lobby=s.phase==='lobby', play=s.phase==='play',done=s.phase==='done'
   const watching=!!s.watch
@@ -453,7 +513,8 @@ function receive(raw){
   const previous=state
   state=s
   receivedAt=performance.now()
-  deadline=receivedAt+s.left
+  const sameSolo=s.solo && s.phase==='play' && previous?.roundId===s.roundId
+  deadline=sameSolo?Math.min(deadline,receivedAt+s.left):receivedAt+s.left
   const sameView=play && previous?.phase==='play' && !!previous.watch===watching
   if(sameView){
     renderRound(s,previous)
@@ -645,11 +706,15 @@ $('rules').onsubmit=e=>{
   $('options').close()
 }
 
-if(sessionStorage.seat && performance.getEntriesByType('navigation')[0]?.type==='reload'){
-  const {code,token,restartSolo}=JSON.parse(sessionStorage.seat)
-  $('home').hidden=true
-  connect(code,{resume:token,restartSolo})
+let seat
+if(performance.getEntriesByType('navigation')[0]?.type==='reload'){
+  try{seat=JSON.parse(sessionStorage.getItem('seat'))}catch{}
 }
+if(seat?.token && /^[A-Z]{5}$/.test(seat.code)){
+  const {code,token,restartSolo,solo}=seat
+  connect(code,{resume:token,restartSolo})
+  if(restartSolo && solo?.questions?.length) restoreSolo(seat)
+}else $('home').hidden=false
 
 const starKey='zetaduel.githubStars'
 function showStars(count){

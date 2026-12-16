@@ -124,11 +124,12 @@ async function checkMultiplayer(host,phone){
 async function checkDelayedReplies(page){
   // Hold the room's confirmations until two answers have been entered.
   const messages=[]
-  let hold=false,client
+  let hold=false,client,serverScore
   await page.routeWebSocket('**/room/*',ws=>{
     client=ws
     const server=ws.connectToServer()
     server.onMessage(message=>{
+      serverScore=JSON.parse(message).players?.[0]?.score
       if(hold) messages.push(message)
       else ws.send(message)
     })
@@ -152,29 +153,43 @@ async function checkDelayedReplies(page){
   assert.equal(await page.inputValue('#answer'),'22')
   assert.equal(await page.innerText('#player-0 b'),'0')
   hold=false
-  for(const message of messages) client.send(message)
+  for(const message of messages.splice(0)) client.send(message)
   await page.waitForFunction(()=>document.querySelector('#player-0 b').textContent==='2')
   assert.equal(await page.inputValue('#answer'),'')
   const seat=()=>page.evaluate(()=>JSON.parse(sessionStorage.seat))
   const first=await seat()
   await page.waitForFunction(()=>document.querySelector('#title').textContent==='1:59')
-  // The menu test holds the font request for 1.5s. Gameplay starts before it finishes.
+  // No data can get back from the room. Even the first frame must skip the menu.
+  hold=true
   await page.reload({waitUntil:'domcontentloaded'})
   await page.waitForSelector('#answer')
-  const next=await seat()
-  assert.equal(next.code,first.code)
-  assert.equal(next.token,first.token)
-  assert.notEqual(next.restartSolo,first.restartSolo)
   assert.equal(await page.innerText('#title'),'2:00')
   assert.equal(await page.innerText('#question'),'11 + 11 =')
   assert.equal(await page.innerText('#player-0 b'),'0')
   assert.equal(await page.inputValue('#answer'),'')
-  await page.keyboard.type('22')
-  await page.waitForFunction(()=>document.querySelector('#player-0 b').textContent==='1')
+  await page.keyboard.type('22222')
+  assert.equal(await page.innerText('#player-0 b'),'2')
+  assert.equal(await page.inputValue('#answer'),'2')
+  await page.waitForFunction(()=>document.querySelector('#title').textContent==='1:59')
+  assert.equal(await page.evaluate(()=>window.menuTops.size),0)
+  assert.ok(messages.length)
+  hold=false
+  for(const message of messages.splice(0)) client.send(message)
+  await page.waitForFunction(id=>JSON.parse(sessionStorage.seat).restartSolo!==id,first.restartSolo)
+  const next=await seat()
+  assert.equal(next.code,first.code)
+  assert.equal(next.token,first.token)
+  assert.equal(next.restartSolo,first.solo.roundId)
+  assert.notEqual(await page.innerText('#title'),'2:00')
+  assert.equal(await page.inputValue('#answer'),'2')
+  await page.keyboard.type('2')
+  await page.waitForFunction(()=>document.querySelector('#player-0 b').textContent==='3')
+  for(let i=0;serverScore!==3 && i<100;i++) await wait(20)
+  assert.equal(serverScore,3)
   await page.click('#leave')
   await page.waitForSelector('#room[data-phase=lobby]')
   await page.click('#leave')
-  console.log('Fast input, instant solo start and reload with the same settings')
+  console.log('Solo reload skips the menu, accepts solves and preserves input before the room responds')
 }
 
 async function checkSpectators(host,phone,guest){

@@ -661,6 +661,36 @@ test('kicks work on reconnecting seats and are ignored after countdown starts',t
 })
 
 for(const mode of ['classic','primes']){
+  test(mode+' solo reload uses the prepared problems and verifies each solve',t=>{
+    const {players:[a],advance,connect}=match(t,mode,false,1,[],{shared:false,ranges:defaults.ranges})
+    const {token,roundId,restart}=a.state
+    assert.ok(restart.questions.length>2)
+    assert.ok(restart.questions.every(q=>q.length===3))
+    a.answer(a.question[3])
+    assert.equal(a.state.restart,undefined)
+    const hello={resume:token,restartSolo:roundId,opening:restart.roundId,elapsed:750}
+    const first=connect(hello)
+    assert.equal(first.state.roundId,restart.roundId)
+    assert.equal(first.state.left,29250)
+    advance(1250)
+    // Reload again before the first tab can save its new seat.
+    const back=connect(hello)
+    assert.equal(back.state.roundId,restart.roundId)
+    assert.equal(back.state.left,29250)
+    assert.notEqual(back.state.restart.roundId,restart.roundId)
+    for(const [i,q] of restart.questions.entries()){
+      assert.deepEqual(back.state.question,q)
+      back.answer(-1)
+      assert.equal(back.state.index,i)
+      const next=back.state.preview.question
+      back.answer(back.question[3])
+      assert.deepEqual(back.state.question,next)
+      assert.equal(back.state.players[0].score,i+1)
+    }
+    advance(29250)
+    assert.equal(back.state.phase,'done')
+  })
+
   test(mode+' solo refresh starts a clean timed attempt with the same seat and settings',t=>{
     const {players:[a],advance,connect}=match(t,mode,false,1)
     const {roundId,token,config,players}=a.state
@@ -695,6 +725,7 @@ test('solo restart preserves spectators and only the player can reset the round'
   const {players:[a],advance,connect}=match(t,'classic',false,1)
   const visitor=connect({name:'Viewer'})
   const {token,roundId}=a.state
+  assert.equal(visitor.state.restart,undefined)
   a.answer(5)
   advance(2000)
   const watching=connect({resume:visitor.state.token,restartSolo:roundId})
@@ -726,6 +757,7 @@ test('a solo reload at the last second can finish loading after expiry',t=>{
 test('a multiplayer round stays multiplayer after the opponent leaves and the player refreshes',t=>{
   const {players:[a,b],advance,connect}=match(t,'classic',false,2)
   const {token,roundId}=a.state
+  assert.equal(a.state.restart,undefined)
   a.answer(5)
   b.post({exit:true})
   advance(5000)
