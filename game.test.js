@@ -123,7 +123,8 @@ function match(t,mode,abilities=true,count=3,equipment=['multiply'],options={}){
   equipment.forEach((equip,i)=>players[i].post({equip}))
   for(const p of players.slice(1)) p.post({ready:true})
   host.post({start:true})
-  t.mock.timers.tick(3000)
+  assert.equal(host.state.phase,count===1?'play':'count')
+  if(count>1) t.mock.timers.tick(3000)
   return {players,connect,advance:ms=>t.mock.timers.tick(ms)}
 }
 
@@ -244,7 +245,8 @@ for(const mode of ['classic','primes']){
     a.post({config:{mode,abilities:true,seconds:30}})
     assert.equal(a.state.canStart,true)
     a.post({start:true})
-    t.mock.timers.tick(3000)
+    assert.equal(a.state.left,30000)
+    assert.ok(a.state.question)
     const first=a.state.roundId
     assert.equal(a.state.solo,true)
     assert.equal(a.state.phase,'play')
@@ -254,7 +256,9 @@ for(const mode of ['classic','primes']){
     assert.equal(a.state.phase,'done')
     a.post({replay:true})
     assert.notEqual(a.state.roundId,first)
-    t.mock.timers.tick(3000)
+    assert.equal(a.state.phase,'play')
+    assert.equal(a.state.left,30000)
+    assert.ok(a.state.question)
     t.mock.timers.tick(30000)
     a.post({continue:true})
     const b=player('B',false)
@@ -549,13 +553,11 @@ test('returning to the lobby forfeits the round and preserves the host seat, col
   assert.equal(a.state.code,'CLOUD')
 })
 
-test('a late arrival during countdown waits and cannot trigger a solo replay or earn a record',t=>{
+test('a late arrival during solo play waits and cannot trigger a replay or earn a record',t=>{
   const {players:[a],connect,advance}=match(t,'classic',false,1)
   advance(30000)
   a.post({replay:true})
   const visitor=connect({name:'Visitor'})
-  assert.deepEqual(visitor.state.watch,{})
-  advance(3000)
   assert.equal(visitor.state.solo,false)
   assert.equal(a.state.solo,true)
   assert.equal(visitor.state.question,null)
@@ -656,4 +658,79 @@ test('kicks work on reconnecting seats and are ignored after countdown starts',t
   assert.equal(a.state.players.length,2)
   advance(30000)
   assert.equal(a.state.players.length,2)
+})
+
+for(const mode of ['classic','primes']){
+  test(mode+' solo refresh starts a clean timed attempt with the same seat and settings',t=>{
+    const {players:[a],advance,connect}=match(t,mode,false,1)
+    const {roundId,token,config,players}=a.state
+    a.answer(a.question[3])
+    assert.equal(a.state.players[0].score,1)
+    advance(12000)
+    a.emit('close')
+    const back=connect({resume:token,restartSolo:roundId})
+    assert.equal(back.state.phase,'play')
+    assert.equal(back.state.left,30000)
+    assert.notEqual(back.state.roundId,roundId)
+    assert.deepEqual(back.state.config,config)
+    assert.equal(back.state.token,token)
+    assert.equal(back.state.players[0].color,players[0].color)
+    assert.equal(back.state.players[0].score,0)
+    assert.equal(back.state.index,0)
+    assert.ok(back.state.question)
+    advance(18000)
+    assert.equal(back.state.phase,'play')
+    back.answer(back.question[3])
+    advance(12000)
+    assert.equal(back.state.phase,'done')
+    const results=connect({resume:token})
+    assert.equal(results.state.phase,'done')
+    assert.equal(results.state.players[0].score,1)
+    results.post({continue:true})
+    assert.equal(connect({resume:token}).state.phase,'lobby')
+  })
+}
+
+test('solo restart preserves spectators and only the player can reset the round',t=>{
+  const {players:[a],advance,connect}=match(t,'classic',false,1)
+  const visitor=connect({name:'Viewer'})
+  const {token,roundId}=a.state
+  a.answer(5)
+  advance(2000)
+  const watching=connect({resume:visitor.state.token,restartSolo:roundId})
+  assert.equal(a.state.roundId,roundId)
+  assert.equal(a.state.players[0].score,1)
+  const back=connect({resume:token})
+  assert.notEqual(back.state.roundId,roundId)
+  assert.equal(back.state.left,30000)
+  assert.equal(back.state.solo,true)
+  assert.equal(watching.state.players[0].score,0)
+  assert.equal(watching.state.question,null)
+  assert.deepEqual(watching.state.watch[0],back.state.question)
+  assert.equal(watching.state.players[1].waiting,true)
+})
+
+test('a solo reload at the last second can finish loading after expiry',t=>{
+  const {players:[a],advance,connect}=match(t,'classic',false,1)
+  const {token,roundId}=a.state
+  advance(29950)
+  a.emit('close')
+  advance(250)
+  const back=connect({resume:token,restartSolo:roundId})
+  assert.equal(back.state.phase,'play')
+  assert.equal(back.state.left,30000)
+  advance(30000)
+  assert.equal(connect({resume:token,restartSolo:roundId}).state.phase,'done')
+})
+
+test('a multiplayer round stays multiplayer after the opponent leaves and the player refreshes',t=>{
+  const {players:[a,b],advance,connect}=match(t,'classic',false,2)
+  const {token,roundId}=a.state
+  a.answer(5)
+  b.post({exit:true})
+  advance(5000)
+  const back=connect({resume:token,restartSolo:roundId})
+  assert.equal(back.state.roundId,roundId)
+  assert.equal(back.state.left,25000)
+  assert.equal(back.state.players[0].score,1)
 })

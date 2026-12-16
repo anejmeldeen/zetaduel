@@ -131,21 +131,27 @@ export function hostGame(code,duration=null,countdown=3000){
       broadcast()
     },Math.min(...alive.map(p=>p.until))-now)
   }
+  function beginPlay(){
+    room.phase='play'
+    const now=Date.now()
+    room.limit=now+(duration??room.config.seconds*1000)
+    for(const p of participants()) p.until=survival()?Math.min(room.limit,now+15000):room.limit
+    advance()
+  }
   function start(){
-    room.solo=room.members.length===1
+    clearTimeout(room.timer)
+    const players=participants()
+    room.solo=players.length===1
     room.roundId=crypto.randomUUID()
-    room.members.forEach(reset)
+    players.forEach(reset)
     room.deck=[]
     room.winners=[]
     room.notice=null
+    if(room.solo) return beginPlay()
     room.phase='count'
     room.until=Date.now()+countdown
     room.timer=setTimeout(()=>{
-      room.phase='play'
-      const now=Date.now()
-      room.limit=now+(duration??room.config.seconds*1000)
-      for(const p of participants()) p.until=survival()?Math.min(room.limit,now+15000):room.limit
-      advance()
+      beginPlay()
       broadcast()
     },countdown)
   }
@@ -250,6 +256,9 @@ export function hostGame(code,duration=null,countdown=3000){
         room.members[index]=p
         joined=true
         old.disconnect?.()
+        // The clock can expire while the solo player's page is reloading.
+        const finishedDuringReload=room.phase==='done' && m.restartSolo===room.roundId
+        if(room.solo && !p.waiting && (room.phase==='play' || finishedDuringReload)) start()
       }else if(!joined){
         if(m.create && room.members.length) return error('Code in use. Try again.')
         if(!m.create && !room.members.length) return error('Room not found. Check your code.')

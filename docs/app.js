@@ -426,6 +426,9 @@ function watchedProblem(question){
   if(!question) return ''
   return question[1]==='factor'?'Factor '+question[0]:question.join(' ')
 }
+function activeSoloRound(s){
+  return s?.solo && s.phase==='play'?s.roundId:undefined
+}
 function receive(raw){
   const s=JSON.parse(raw)
   if(s.feedback) return notify(s.feedback)
@@ -434,7 +437,10 @@ function receive(raw){
     if(s.kicked) clearInvite()
     return showMenu(s.error)
   }
-  if(state?.token!==s.token) sessionStorage.seat=JSON.stringify({code:s.code,token:s.token})
+  const restartSolo=activeSoloRound(s)
+  if(state?.token!==s.token || activeSoloRound(state)!==restartSolo){
+    sessionStorage.seat=JSON.stringify({code:s.code,token:s.token,restartSolo})
+  }
   if(!state || me(state).color!==me(s).color) sessionStorage.setItem('zetaduel.color',me(s).color)
   clearTimeout(timeout)
   const host=s.players[0].id===s.you
@@ -640,9 +646,9 @@ $('rules').onsubmit=e=>{
 }
 
 if(sessionStorage.seat && performance.getEntriesByType('navigation')[0]?.type==='reload'){
-  const {code,token}=JSON.parse(sessionStorage.seat)
+  const {code,token,restartSolo}=JSON.parse(sessionStorage.seat)
   $('home').hidden=true
-  connect(code,{resume:token})
+  connect(code,{resume:token,restartSolo})
 }
 
 const starKey='zetaduel.githubStars'
