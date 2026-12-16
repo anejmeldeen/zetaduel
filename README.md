@@ -47,6 +47,8 @@ The browser gets one upcoming question with each update. It can display that que
 
 At the start of a solo attempt, the room also prepares the first 12 problems of the next restart. The tab stores their operands in session storage alongside the seat. On reload, the board accepts input while reconnecting. The room checks buffered answers in order once it confirms the round.
 
+Where supported, a service worker serves the bundled page locally on ordinary refreshes from active solo tabs. The worker keeps only a short-lived tab marker in memory. New visits, lobby refreshes and multiplayer fetch the page normally. If the worker is unavailable, the same immediate restart runs once the document arrives.
+
 The voxel animation is pre-rendered. Run `npm run art` after editing `scripts/render-duel.js` to regenerate the WebP loop and the still frame for reduced motion.
 
 Wrangler builds the files in `docs` into `dist` for development and deployment. The HTML includes the game code and styles so the browser can render the board in one request. Each room uses a Cloudflare Durable Object with WebSockets. The first remaining player inherits start controls. Refreshing restores your seat for 30 seconds. **Exit lobby** releases it immediately. Rooms exist in memory and end when empty or when the Worker restarts.

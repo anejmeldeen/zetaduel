@@ -75,6 +75,7 @@ function showMenu(message){
   peer=null
   old?.close()
   state=preview=restoring=null
+  syncSoloReload()
   updatePad()
   $('home').hidden=false
   $('room').hidden=true
@@ -456,6 +457,22 @@ function watchedProblem(question){
 function activeSoloRound(s){
   return s?.solo && s.phase==='play'?s.roundId:undefined
 }
+// Only an active solo tab gets the fast navigation path. Refresh the marker
+// while playing so it expires by itself if the tab disappears.
+let soloMarker
+function markSolo(){
+  navigator.serviceWorker?.controller?.postMessage({type:'solo',active:!!activeSoloRound(state)})
+}
+function syncSoloReload(){
+  if(!navigator.serviceWorker) return
+  clearInterval(soloMarker)
+  if(activeSoloRound(state)){
+    navigator.serviceWorker.register('/solo-worker.js').catch(()=>{})
+    soloMarker=setInterval(markSolo,20000)
+  }
+  markSolo()
+}
+navigator.serviceWorker?.addEventListener('controllerchange',markSolo)
 function restoreSolo({code,token,solo}){
   const {config,player,roundId,questions}=solo
   restoring={started:performance.now(),questions,answers:[],sent:0}
@@ -512,6 +529,7 @@ function render(s){
   const winners=s.players.filter(p=>s.winners?.includes(p.id))
   const previous=state
   state=s
+  if(activeSoloRound(s)!==activeSoloRound(previous)) syncSoloReload()
   receivedAt=performance.now()
   const sameSolo=s.solo && s.phase==='play' && previous?.roundId===s.roundId
   deadline=sameSolo?Math.min(deadline,receivedAt+s.left):receivedAt+s.left

@@ -122,6 +122,8 @@ async function checkMultiplayer(host,phone){
 }
 
 async function checkDelayedReplies(page){
+  // HTTP interception disables the normal Chrome reload cache.
+  await page.unrouteAll({behavior:'wait'})
   // Hold the room's confirmations until two answers have been entered.
   const messages=[]
   let hold=false,client,serverScore
@@ -158,10 +160,12 @@ async function checkDelayedReplies(page){
   assert.equal(await page.inputValue('#answer'),'')
   const seat=()=>page.evaluate(()=>JSON.parse(sessionStorage.seat))
   const first=await seat()
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller)
   await page.waitForFunction(()=>document.querySelector('#title').textContent==='1:59')
   // No data can get back from the room. Even the first frame must skip the menu.
   hold=true
-  await page.reload({waitUntil:'domcontentloaded'})
+  const reload=await page.reload({waitUntil:'domcontentloaded'})
+  assert.ok(reload.fromServiceWorker())
   await page.waitForSelector('#answer')
   assert.equal(await page.innerText('#title'),'2:00')
   assert.equal(await page.innerText('#question'),'11 + 11 =')
@@ -187,6 +191,9 @@ async function checkDelayedReplies(page){
   for(let i=0;serverScore!==3 && i<100;i++) await wait(20)
   assert.equal(serverScore,3)
   await page.click('#leave')
+  await page.waitForSelector('#room[data-phase=lobby]')
+  const lobby=await page.reload({waitUntil:'domcontentloaded'})
+  assert.equal(lobby.fromServiceWorker(),false)
   await page.waitForSelector('#room[data-phase=lobby]')
   await page.click('#leave')
   console.log('Solo reload skips the menu, accepts solves and preserves input before the room responds')
