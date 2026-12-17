@@ -23,7 +23,7 @@ In an empty room, choose **Classic** or **Primes** and click **Start solo**. Pre
 
 If your connection drops during a solo round, keep playing in the same tab. The timer keeps running and your browser can save a completed score even if the room disappears. The tab tries to reconnect automatically. You can also replay offline. Refreshing still starts a new attempt.
 
-Multiplayer rounds start with a three-second countdown. Refreshing rejoins the current match with your score and remaining time intact. A spectator refreshing never restarts the game.
+Multiplayer rounds start with a three-second countdown. If the connection drops, keep the tab open. It automatically retries while the match clock runs. The room holds your seat for 30 seconds after losing the connection. If you return to the menu, use the same name and room code in the original tab to reclaim your seat. Only answers the room receives before time runs out count. Refreshing rejoins the current match. A spectator refreshing never restarts the game.
 
 Phones and tablets use the on-screen keypad automatically. On desktop, open **Game settings** in the lobby, check **Show keypad**, and save. This preference only affects your browser. Resizing the window never changes the input method.
 
@@ -43,7 +43,7 @@ Survival clock gains stop at the room limit. An ability that has no eligible tar
 
 ## Development
 
-With Node 22 or newer, run `npm ci`, then `npm start`. Open http://localhost:8787 in two tabs with different player names. Run `npm test` for game logic tests. With the dev server running and Chrome installed, run `npm run test:browser` for layout, delayed answers, mobile controls and eight-player checks.
+With Node 22 or newer, run `npm ci`, then `npm start`. Open http://localhost:8787 in two tabs with different player names. Run `npm test` for game logic tests. With the dev server running and Chrome installed, run `npm run test:browser` for layout, delayed answers, mobile controls, disconnects and eight-player checks.
 
 In multiplayer, the browser gets one upcoming question with each update. It can display that question immediately while the room verifies the answer and updates scores. If an incoming challenge changes the next question in transit, the room's question takes priority.
 

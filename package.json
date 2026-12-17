@@ -6,7 +6,7 @@
     "test": "node --test",
     "deploy": "wrangler deploy",
     "art": "node scripts/render-duel.js",
-    "test:browser": "node scripts/check-browser.js"
+    "test:browser": "node scripts/check-browser.js && node scripts/check-reconnect.js"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

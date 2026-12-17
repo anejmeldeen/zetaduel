@@ -4,12 +4,21 @@ import {keypadPreference} from './keypad.js'
 
 const $=id=>document.getElementById(id)
 let peer,state,deadline,timeout,preview,run
+let recovery,lastReply,pingSent
+function savedSeat(){
+  try{return JSON.parse(sessionStorage.getItem('seat'))}catch{return null}
+}
 const invite=new URLSearchParams(location.search).get('room')
 $('code').value=invite||''
 $('nickname').value=sessionStorage.nickname||''
 $('leave').onclick=()=>{
   if(state && !state.watch && ['count','play'].includes(state.phase)){
     if(run) return soloAction('lobby')
+    if(recovery){
+      recovery.withdraw=state.roundId
+      mascot($('connection'),'Returning to the lobby when you reconnect…')
+      return
+    }
     send({lobby:true})
     return
   }
@@ -75,8 +84,8 @@ function closePeer(){
 }
 function showMenu(message){
   closePeer()
+  setRecovery(null)
   state=preview=run=null
-  mascot($('connection'),'')
   syncSoloReload()
   updatePad()
   $('home').hidden=false
@@ -99,23 +108,73 @@ $('entry').onsubmit=e=>{
   const code=joining?$('code').value.trim().toUpperCase():Array.from({length:5},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join('')
   if(!name) return feedback($('nickname'),'Pick a name to play!')
   if(!/^[A-Z]{5}$/.test(code)) return feedback($('code'),'Use 5 letters.')
+  const seat=savedSeat()
+  const owner=seat?.name??sessionStorage.nickname
+  if(joining && seat?.code===code && seat.token && owner?.toLowerCase()===name.toLowerCase()){
+    return connect(code,{resume:seat.token})
+  }
   sessionStorage.nickname=name
   const saved=sessionStorage.getItem('zetaduel.color')
   connect(code,{name,create:!joining,preferredColor:saved===null?null:Number(saved)})
 }
 function send(message){
+  if(recovery && !message.resume) return
   if(peer?.readyState===WebSocket.OPEN) peer.send(JSON.stringify(message))
+}
+function setRecovery(value){
+  recovery=value
+  for(const id of ['setup','actions','scores','battle']) $(id).inert=!!value
+  if(!value) mascot($('connection'),'')
+}
+function resumeRoom(){
+  if(!recovery || peer) return
+  clearTimeout(timeout)
+  connect(recovery.code,{resume:recovery.token})
+}
+function retryRoom(code,token){
+  closePeer()
+  if(!recovery){
+    setRecovery({code,token,started:performance.now(),attempts:0})
+    if(state){
+      mascot($('connection'),'Reconnecting to your room…')
+      for(const id of ['options','colors','kickDialog']) $(id).close()
+    }else{
+      $('home').hidden=false
+      mascot($('error'),'Reconnecting to your room…')
+    }
+  }
+  const remaining=30000-(performance.now()-recovery.started)
+  if(remaining<=0){
+    $('code').value=code
+    return showMenu('Couldn’t reconnect. Try joining your room again.')
+  }
+  timeout=setTimeout(resumeRoom,Math.min(remaining,2000,250*2**recovery.attempts++))
+}
+function checkRoom(now){
+  if(!state || run || recovery) return
+  // A stalled answer or an unanswered idle check can signal a half-open socket.
+  if((preview && now-preview.sentAt>=3500) || (pingSent && now-pingSent>=4000)){
+    retryRoom(state.code,state.token)
+  }else if(!pingSent && now-lastReply>=10000){
+    pingSent=now
+    send({ping:true})
+  }
 }
 function connect(code,hello){
   $('create').disabled=$('join').disabled=true
   $('entry').setAttribute('aria-busy','true')
   $(hello.create?'create':'join').textContent='Connecting…'
   const client=peer=new WebSocket(location.origin.replace(/^http/,'ws')+'/room/'+code)
-  timeout=setTimeout(()=>{
+  function lost(message){
     if(peer!==client) return
-    if(run) retrySolo()
-    else showMenu('Could not connect. Check your network and try again.')
-  },run?5000:15000)
+    if(run) return retrySolo()
+    const token=state?.token??hello.resume
+    if(token) return retryRoom(code,token)
+    showMenu(message)
+  }
+  timeout=setTimeout(()=>{
+    lost('Could not connect. Check your network and try again.')
+  },recovery?4000:run || hello.resume?5000:15000)
   client.onopen=()=>{
     if(peer!==client) return
     if(run?.restartSolo){
@@ -124,14 +183,17 @@ function connect(code,hello){
     }
     send(hello)
   }
-  client.onmessage=e=>{if(peer===client) receive(e.data)}
+  client.onmessage=e=>{if(peer===client) receive(e.data,hello.resume)}
   client.onclose=e=>{
     if(peer!==client) return
     console.warn('Room connection closed',{code:e.code,online:navigator.onLine,phase:state?.phase})
-    if(!run) return showMenu('Disconnected. Please try again.')
     // Another tab took this seat. Don't fight it for the connection.
-    if(e.reason==='Reconnected') return detachSolo()
-    retrySolo()
+    if(e.reason==='Reconnected'){
+      if(run) return detachSolo()
+      sessionStorage.removeItem('seat')
+      return showMenu('This seat is open in another tab.')
+    }
+    lost('Disconnected. Please try again.')
   }
 }
 function reconnectSolo(){
@@ -149,7 +211,7 @@ function retrySolo(){
   mascot($('connection'),state.phase==='play'?'Keep playing! Reconnecting…':'Reconnecting…')
   timeout=setTimeout(reconnectSolo,Math.min(4000,400*2**run.attempts++))
 }
-window.addEventListener('online',reconnectSolo)
+window.addEventListener('online',()=>recovery?resumeRoom():reconnectSolo())
 // A socket closing as the old page unloads shouldn't switch it back to the menu.
 window.addEventListener('pagehide',e=>{
   if(!e.persisted && peer) peer.onclose=null
@@ -299,6 +361,7 @@ function playerEffect(row,player){
 }
 function tick(){
   const now=performance.now()
+  checkRoom(now)
   // A broken link can go silent without delivering a WebSocket close event.
   if(run?.connected && run.awaitingSince!=null && now-run.awaitingSince>=5000) retrySolo()
   if(!state || !['play','count'].includes(state.phase)) return
@@ -355,7 +418,7 @@ function typeAnswer(raw){
   const factor=state.question[1]==='factor'
   const value=factor?raw.replace(/[Xx* ·]/g,'×').replace(/[^0-9×]/g,''):raw.replace(/\D/g,'')
   if($('answer').value!==value) $('answer').value=value
-  if(!value || preview || (!run && peer?.readyState!==WebSocket.OPEN)) return
+  if(!value || preview) return
   const answer=factor?value.replaceAll('×','x'):Number(value)
   if(!matches(state.question,answer)) return
   if(run){
@@ -373,9 +436,10 @@ function typeAnswer(raw){
     displayQuestion(state.question)
     return
   }
-  send({index:state.index,answer})
+  const submission={roundId:state.roundId,index:state.index,answer}
+  send(submission)
   if(state.preview){
-    preview={...state.preview,roundId:state.roundId,index:state.index+1}
+    preview={...state.preview,roundId:state.roundId,index:state.index+1,submission,sentAt:performance.now()}
     displayQuestion(preview.question)
     tick()
   }
@@ -432,7 +496,8 @@ function renderRound(s,previous){
   const factor=s.question?.[1]==='factor'
   const active=s.phase==='play' && !!s.question
   const abilities=active && s.config.abilities
-  const changed=previous?.phase!==s.phase || !!previous?.question!==active || !!previous?.watch!==!!s.watch
+  const changed=!previous || previous.phase!==s.phase || previous.roundId!==s.roundId ||
+    !!previous.question!==active || !!previous.watch!==!!s.watch
   if(changed){
     $('math').hidden=!active
     $('math').classList.toggle('factor',factor)
@@ -601,21 +666,42 @@ function syncSolo(s){
   }
   render(s)
 }
-function receive(raw){
+function receive(raw,resume){
   const s=JSON.parse(raw)
+  lastReply=performance.now()
+  pingSent=null
+  if(s.pong) return
   if(s.feedback) return notify(s.feedback)
   if(s.error){
-    sessionStorage.removeItem('seat')
+    if(s.kicked || resume){
+      const seat=savedSeat()
+      if(seat && !s.kicked) $('code').value=seat.code
+      sessionStorage.removeItem('seat')
+    }
     if(s.kicked) clearInvite()
     if(run && !s.kicked) return detachSolo()
     return showMenu(s.error)
   }
   clearTimeout(timeout)
+  if(recovery){
+    const {withdraw}=recovery
+    setRecovery(null)
+    mascot($('error'),'')
+    if(withdraw && withdraw===s.roundId && !s.watch && ['count','play'].includes(s.phase)){
+      send({lobby:true})
+    }else if(preview && s.phase==='play' && s.question && s.roundId===preview.roundId &&
+      s.index===preview.submission.index && s.source===state.source &&
+      s.question.every((v,i)=>v===state.question[i])){
+      // Retry a lost answer only if the room still expects that exact problem.
+      preview.sentAt=lastReply
+      send(preview.submission)
+    }
+  }
   if(run && state.phase==='done' && s.phase==='play' && s.roundId===state.roundId) return syncSolo(s)
   const restartSolo=activeSoloRound(s)
   if(state?.token!==s.token || activeSoloRound(state)!==restartSolo || (run?.restartSolo && s.restart)){
     const solo=s.restart && {roundId:s.restart.roundId,config:s.config,player:me(s)}
-    sessionStorage.seat=JSON.stringify({code:s.code,token:s.token,restartSolo,solo})
+    sessionStorage.seat=JSON.stringify({code:s.code,token:s.token,name:me(s).name,restartSolo,solo})
   }
   if(!state || me(state).color!==me(s).color) sessionStorage.setItem('zetaduel.color',me(s).color)
   if(run && s.solo && s.roundId===state.roundId) return syncSolo(s)
@@ -836,10 +922,7 @@ $('rules').onsubmit=e=>{
   $('options').close()
 }
 
-let seat
-if(performance.getEntriesByType('navigation')[0]?.type==='reload'){
-  try{seat=JSON.parse(sessionStorage.getItem('seat'))}catch{}
-}
+const seat=performance.getEntriesByType('navigation')[0]?.type==='reload'?savedSeat():null
 if(seat?.token && /^[A-Z]{5}$/.test(seat.code)){
   const {code,token,restartSolo,solo}=seat
   connect(code,{resume:token,restartSolo})

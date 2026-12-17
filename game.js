@@ -249,7 +249,7 @@ export function hostGame(code,duration=null,countdown=3000){
       if(!m) return
       if(!joined && m.resume){
         const index=room.members.findIndex(x=>x.token===m.resume)
-        if(index<0) return error('Your seat expired. Join a new room.')
+        if(index<0) return error('Your seat expired. Join again with the room code.')
         const old=room.members[index]
         // A transport retry may only reconnect to its existing attempt.
         if(m.keepSolo && (!room.solo || old.waiting || m.keepSolo!==room.roundId)){
@@ -276,7 +276,8 @@ export function hostGame(code,duration=null,countdown=3000){
         if(!name || name.length>16) return error('Enter a name up to 16 characters.')
         p.waiting=room.phase!=='lobby'
         if(room.members.length>=8) return error('Room full. Try another code.')
-        if(room.members.some(x=>x.name.toLowerCase()===name.toLowerCase())) return error('That name is taken.')
+        const existing=room.members.find(x=>x.name.toLowerCase()===name.toLowerCase())
+        if(existing) return error(existing.offline?'That name is taken. Reconnect from the original tab.':'That name is taken.')
         if(m.create){
           room.solo=false
           room.config=defaults
@@ -293,7 +294,10 @@ export function hostGame(code,duration=null,countdown=3000){
         p.score=0
         room.members.push(p)
       }else if(!room.members.includes(p)) return
-      else if(m.exit && (room.phase!=='done' || p.waiting)){
+      else if(m.ping===true){
+        p.send(JSON.stringify({pong:true}))
+        return
+      }else if(m.exit && (room.phase!=='done' || p.waiting)){
         remove(p)
         return
       }else if(m.kick!==undefined){

@@ -147,6 +147,41 @@ test('Relay rotates recipients and never bounces a challenge or awards a point f
   assert.equal(c.state.pending,2)
   assert.equal(a.state.pending,0)
 })
+test('multiplayer retries use the original seat and never award a solve twice',t=>{
+  const {players:[host,b],advance,connect}=match(t,'classic',false,2)
+  const {token,roundId,players,index}=b.state
+  const answer={roundId,index,answer:b.question[3]}
+  b.post(answer)
+  b.emit('close')
+  advance(6000)
+  assert.match(connect({name:players[1].name.toUpperCase()}).state.error,/original tab/)
+  assert.match(connect({resume:'invalid'}).state.error,/expired/)
+  const back=connect({resume:token})
+  assert.equal(back.state.players.length,2)
+  assert.equal(back.state.players[1].seat,players[1].seat)
+  assert.equal(back.state.players[1].color,players[1].color)
+  assert.equal(back.state.left,24000)
+  assert.equal(back.state.roundId,roundId)
+  back.post(answer)
+  assert.equal(host.state.players[1].score,1)
+  back.emit('close')
+  advance(24000)
+  const done=connect({resume:token})
+  assert.equal(done.state.phase,'done')
+  done.post({roundId,index:1,answer:5})
+  assert.equal(done.state.players[1].score,1)
+})
+
+test('an idle connection check only replies to its sender and leaves the match untouched',t=>{
+  const {players:[a,b]}=match(t,'classic',false,2)
+  const before=a.state
+  b.post({ping:true})
+  assert.deepEqual(b.state,{pong:true})
+  assert.equal(a.state,before)
+  b.post({index:0,answer:b.question[3]})
+  assert.equal(a.state.players[1].score,1)
+})
+
 test('Multiply reaches all rivals once and survives a reconnect without interrupting an answer',t=>{
   const {players:[a,b,c],connect}=match(t,'survival')
   a.post({activate:true})
