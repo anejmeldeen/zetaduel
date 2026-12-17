@@ -359,7 +359,15 @@ for(const key of ['1','2','3','4','5','6','7','8','9','C','0','⌫']){
   $('pad').append(button)
 }
 document.addEventListener('keydown',e=>{
-  if(state?.phase!=='play'||!state.question||e.ctrlKey||e.altKey||e.metaKey) return
+  if(e.ctrlKey||e.altKey||e.metaKey||e.isComposing) return
+  if(e.key===' ' && !e.shiftKey && state?.phase==='done' && !$('replay').hidden && e.target!==$('start')){
+    e.preventDefault()
+    if(!e.repeat) $('replay').click()
+    return
+  }
+  if(state?.phase!=='play' || !state.question) return
+  // Holding Space through a replay must not type separators into the next Primes answer.
+  if(e.key===' ' && e.repeat) return e.preventDefault()
   if(e.key.toLowerCase()==='a' && !$('activate').hidden){
     e.preventDefault()
     if(!e.repeat) $('activate').click()

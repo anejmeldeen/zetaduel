@@ -199,6 +199,42 @@ async function checkDelayedReplies(page){
   console.log('Solo reload skips the menu, accepts solves and preserves input before the room responds')
 }
 
+async function checkReplayShortcut(mode){
+  const page=await browser.newPage()
+  page.on('pageerror',error=>errors.push(error))
+  try{
+    await page.goto(base,{waitUntil:'domcontentloaded'})
+    await page.fill('#nickname','Replay')
+    await page.click('#create')
+    await page.click('[data-mode='+mode+']')
+    await page.waitForSelector('[data-mode='+mode+'][aria-pressed=true]')
+    await page.click('#settings')
+    await page.check('#seconds input[value="30"]')
+    await page.click('#save')
+    await page.click('#start')
+    await page.waitForSelector('#answer')
+    if(mode==='primes'){
+      await page.keyboard.type('2')
+      await page.keyboard.press('Space')
+      assert.equal(await page.inputValue('#answer'),'2×')
+    }
+    await page.waitForSelector('#replay',{timeout:35000})
+    await page.keyboard.down('Space')
+    await page.waitForSelector('#answer')
+    await page.keyboard.down('Space')
+    await page.keyboard.up('Space')
+    assert.equal(await page.inputValue('#answer'),'')
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'answer')
+    assert.equal(await page.innerText('#title'),'0:30')
+    await page.click('#leave')
+    await page.waitForSelector('#room[data-phase=lobby]')
+    await page.click('#leave')
+    console.log(mode+' solo replay with Space and immediate answer focus')
+  }finally{
+    await page.close()
+  }
+}
+
 async function checkSpectators(host,phone,guest){
   await host.fill('#nickname','Host')
   await host.click('#create')
@@ -276,7 +312,8 @@ try{
   const [host,phone,small]=await Promise.all([menu(960,800),menu(375,750),menu(320,640)])
   await small.click('#create')
   await small.waitForSelector('#nameError svg')
-  await Promise.all([checkMultiplayer(host,phone),checkDelayedReplies(small)])
+  await Promise.all([checkMultiplayer(host,phone),checkDelayedReplies(small),
+    checkReplayShortcut('classic'),checkReplayShortcut('primes')])
   await checkSpectators(host,phone,small)
   assert.deepEqual(errors,[])
 }finally{
