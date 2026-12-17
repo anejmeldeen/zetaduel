@@ -21,6 +21,8 @@ Join a room during a countdown or match to **spectate**. You can watch each play
 
 In an empty room, choose **Classic** or **Primes** and click **Start solo**. Press **Space** or **Enter** on the results screen to play again. Solo rounds and replays start immediately. Refreshing during a solo round starts a fresh attempt with the same settings, a full clock and zero points. Only completed rounds count toward your personal best and recent scores, which stay in this browser.
 
+If your connection drops during a solo round, keep playing in the same tab. The timer keeps running and your browser can save a completed score even if the room disappears. The tab tries to reconnect automatically. You can also replay offline. Refreshing still starts a new attempt.
+
 Multiplayer rounds start with a three-second countdown. Refreshing rejoins the current match with your score and remaining time intact. A spectator refreshing never restarts the game.
 
 Phones and tablets use the on-screen keypad automatically. On desktop, open **Game settings** in the lobby, check **Show keypad**, and save. This preference only affects your browser. Resizing the window never changes the input method.
@@ -43,9 +45,9 @@ Survival clock gains stop at the room limit. An ability that has no eligible tar
 
 With Node 22 or newer, run `npm ci`, then `npm start`. Open http://localhost:8787 in two tabs with different player names. Run `npm test` for game logic tests. With the dev server running and Chrome installed, run `npm run test:browser` for layout, delayed answers, mobile controls and eight-player checks.
 
-The browser gets one upcoming question with each update. It can display that question immediately while the room verifies the answer and updates scores. If an incoming challenge changes the next question in transit, the room's question takes priority.
+In multiplayer, the browser gets one upcoming question with each update. It can display that question immediately while the room verifies the answer and updates scores. If an incoming challenge changes the next question in transit, the room's question takes priority.
 
-At the start of a solo attempt, the room also prepares the first 12 problems of the next restart. The tab stores their operands in session storage alongside the seat. On reload, the board accepts input while reconnecting. The room checks buffered answers in order once it confirms the round.
+In solo, the tab and room generate the same problems from the round ID, settings and problem index. The tab keeps the next restart ID in session storage so it can accept input immediately on refresh. Connection retries resume the existing round and resend only unconfirmed answers. The room independently verifies them while the clock is running. After expiry, offline points count toward local records only.
 
 Where supported, a service worker serves the bundled page locally on ordinary refreshes from active solo tabs. The worker keeps only a short-lived tab marker in memory. New visits, lobby refreshes and multiplayer fetch the page normally. If the worker is unavailable, the same immediate restart runs once the document arrives.
 

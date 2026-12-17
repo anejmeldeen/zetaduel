@@ -1,4 +1,6 @@
-import {matches,primes} from './docs/answers.js'
+import {matches} from './docs/answers.js'
+import {problem,soloProblem} from './docs/problems.js'
+export {problem}
 
 const abilities=['time','multiply','shield','rush','siphon']
 function randomInt(min,max){
@@ -16,19 +18,6 @@ export function valid(config){
       r.every(n=>Number.isInteger(n) && n>=0 && n<=999) &&
       r[0]<=r[1] && r[2]<=r[3] && !(i===1 && ops.includes(3) && r[1]===0)) &&
     [30,60,120,180,300,600].includes(seconds)
-}
-
-export function problem({ops,ranges,mode}){
-  if(mode==='primes'){
-    const factors=Array.from({length:randomInt(2,5)},()=>primes[randomInt(0,primes.length)])
-    const product=factors.reduce((a,b)=>a*b)
-    return [product,'factor',null,factors.sort((a,b)=>a-b).join('x')]
-  }
-  const op=ops[randomInt(0,ops.length)]
-  const [lo,hi,min,max]=ranges[op<2?0:1]
-  const a=randomInt(op===3?Math.max(1,lo):lo,hi+1)
-  const b=randomInt(min,max+1)
-  return [[a,'+',b,a+b],[a+b,'−',b,a],[a,'×',b,a*b],[a*b,'÷',a,b]][op]
 }
 
 export function hostGame(code,duration=null,countdown=3000){
@@ -56,11 +45,15 @@ export function hostGame(code,duration=null,countdown=3000){
   function participants(){
     return room.members.filter(p=>!p.waiting)
   }
+  function deckAt(index){
+    if(room.solo) return soloProblem(room.config,room.roundId,index)
+    return room.deck[index]??=problem(room.config)
+  }
   function next(p){
     const incoming=p.queue.shift()
     p.source=incoming?.source??null
     if(incoming) return incoming.problem
-    if(room.solo || room.config.shared) return room.deck[p.position]??=problem(room.config)
+    if(room.solo || room.config.shared) return deckAt(p.position)
     const question=p.ahead??problem(room.config)
     p.ahead=null
     return question
@@ -71,7 +64,7 @@ export function hostGame(code,duration=null,countdown=3000){
     // Challenges and bonus points do not advance the shared sequence.
     const index=p.position+(p.source?0:1)
     const question=room.solo || room.config.shared
-      ? (room.deck[index]??=problem(room.config))
+      ? deckAt(index)
       : (p.ahead??=problem(room.config))
     return {question:question.slice(0,3),source:null}
   }
@@ -147,13 +140,13 @@ export function hostGame(code,duration=null,countdown=3000){
     room.solo=players.length===1
     room.roundId=opening?.roundId??crypto.randomUUID()
     players.forEach(reset)
-    room.deck=opening?.questions??[]
+    room.deck=[]
     room.winners=[]
     room.notice=null
     if(room.solo){
       // Prepare the next reload while connected. Only visible operands leave the room.
-      room.restart={roundId:crypto.randomUUID(),
-        questions:Array.from({length:12},()=>problem(room.config))}
+      const roundId=crypto.randomUUID()
+      room.restart={roundId,questions:Array.from({length:12},(_,i)=>soloProblem(room.config,roundId,i))}
       return beginPlay(elapsed)
     }
     room.phase='count'
@@ -258,6 +251,10 @@ export function hostGame(code,duration=null,countdown=3000){
         const index=room.members.findIndex(x=>x.token===m.resume)
         if(index<0) return error('Your seat expired. Join a new room.')
         const old=room.members[index]
+        // A transport retry may only reconnect to its existing attempt.
+        if(m.keepSolo && (!room.solo || old.waiting || m.keepSolo!==room.roundId)){
+          return error('This solo round is no longer in the room.')
+        }
         clearTimeout(old.expiry)
         for(const key of ['id','seat','color','name','score','question','token','queue','source','index',
           'ability','spent','until','out','streak','target','position','ahead','effectUntil','charges','waiting']) p[key]=old[key]
@@ -266,7 +263,7 @@ export function hostGame(code,duration=null,countdown=3000){
         old.disconnect?.()
         // The clock can expire while the solo player's page is reloading.
         const restart=m.restartSolo===room.roundId
-        if(room.solo && !p.waiting && (room.phase==='play' || (room.phase==='done' && restart))){
+        if(!m.keepSolo && room.solo && !p.waiting && (room.phase==='play' || (room.phase==='done' && restart))){
           const elapsed=Number.isInteger(m.elapsed)?Math.max(0,Math.min(15000,m.elapsed)):0
           // Another refresh before the first reply can request the same opening twice.
           if(room.phase==='play' && m.opening===room.roundId && p.index===0) beginPlay(elapsed)
@@ -337,7 +334,7 @@ export function hostGame(code,duration=null,countdown=3000){
       }else if(m.start && p===room.members[0] && canStart()){
         start()
       }else if(room.phase==='play'){
-        if(p.out) return
+        if(p.out || (m.roundId && m.roundId!==room.roundId)) return
         if(Date.now()>=p.until){
           advance()
         }else if(m.activate===true){

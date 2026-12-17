@@ -1,17 +1,15 @@
+import {soloProblem} from './problems.js'
 import {matches,confirmed} from './answers.js'
 import {keypadPreference} from './keypad.js'
 
 const $=id=>document.getElementById(id)
-let peer,send,state,deadline,timeout,preview,restoring
+let peer,state,deadline,timeout,preview,run
 const invite=new URLSearchParams(location.search).get('room')
 $('code').value=invite||''
 $('nickname').value=sessionStorage.nickname||''
 $('leave').onclick=()=>{
   if(state && !state.watch && ['count','play'].includes(state.phase)){
-    if(restoring){
-      restoring.leave=true
-      return
-    }
+    if(run) return soloAction('lobby')
     send({lobby:true})
     return
   }
@@ -26,8 +24,8 @@ function clearInvite(){
   $('inviteLink').hidden=true
   $('copy').textContent='Copy invite link'
 }
-$('start').onclick=()=>send(state.phase==='done'?{continue:true}:{start:true})
-$('replay').onclick=()=>send({replay:true})
+$('start').onclick=()=>run?soloAction('continue'):send(state.phase==='done'?{continue:true}:{start:true})
+$('replay').onclick=()=>soloAction('replay')
 $('copy').onclick=async()=>{
   const link=location.origin+location.pathname+'?room='+state.code
   try{
@@ -69,12 +67,16 @@ $('entry').oninput=()=>{
   if(!peer) $('error').textContent=''
 }
 $('rules').oninput=()=>clearFeedback($('rules'))
-function showMenu(message){
+function closePeer(){
   clearTimeout(timeout)
   const old=peer
   peer=null
   old?.close()
-  state=preview=restoring=null
+}
+function showMenu(message){
+  closePeer()
+  state=preview=run=null
+  mascot($('connection'),'')
   syncSoloReload()
   updatePad()
   $('home').hidden=false
@@ -101,24 +103,53 @@ $('entry').onsubmit=e=>{
   const saved=sessionStorage.getItem('zetaduel.color')
   connect(code,{name,create:!joining,preferredColor:saved===null?null:Number(saved)})
 }
+function send(message){
+  if(peer?.readyState===WebSocket.OPEN) peer.send(JSON.stringify(message))
+}
 function connect(code,hello){
   $('create').disabled=$('join').disabled=true
   $('entry').setAttribute('aria-busy','true')
   $(hello.create?'create':'join').textContent='Connecting…'
-  timeout=setTimeout(()=>showMenu('Could not connect. Check your network and try again.'),15000)
   const client=peer=new WebSocket(location.origin.replace(/^http/,'ws')+'/room/'+code)
-  send=m=>client.send(JSON.stringify(m))
+  timeout=setTimeout(()=>{
+    if(peer!==client) return
+    if(run) retrySolo()
+    else showMenu('Could not connect. Check your network and try again.')
+  },run?5000:15000)
   client.onopen=()=>{
     if(peer!==client) return
-    if(restoring){
+    if(run?.restartSolo){
       hello.opening=state.roundId
-      hello.elapsed=Math.round(performance.now()-restoring.started)
+      hello.elapsed=Math.round(performance.now()-run.started)
     }
     send(hello)
   }
   client.onmessage=e=>{if(peer===client) receive(e.data)}
-  client.onclose=()=>{if(peer===client) showMenu('Disconnected. Please try again.')}
+  client.onclose=e=>{
+    if(peer!==client) return
+    console.warn('Room connection closed',{code:e.code,online:navigator.onLine,phase:state?.phase})
+    if(!run) return showMenu('Disconnected. Please try again.')
+    // Another tab took this seat. Don't fight it for the connection.
+    if(e.reason==='Reconnected') return detachSolo()
+    retrySolo()
+  }
 }
+function reconnectSolo(){
+  if(!run || run.detached || peer) return
+  clearTimeout(timeout)
+  const resume=state.token
+  connect(state.code,run.restartSolo?{resume,restartSolo:run.restartSolo}:{resume,keepSolo:state.roundId})
+}
+function retrySolo(){
+  closePeer()
+  run.connected=false
+  if(run.action==='replay') return soloAction('replay')
+  run.disconnectedAt??=performance.now()
+  if(performance.now()-run.disconnectedAt>=30000) return detachSolo()
+  mascot($('connection'),state.phase==='play'?'Keep playing! Reconnecting…':'Reconnecting…')
+  timeout=setTimeout(reconnectSolo,Math.min(4000,400*2**run.attempts++))
+}
+window.addEventListener('online',reconnectSolo)
 // A socket closing as the old page unloads shouldn't switch it back to the menu.
 window.addEventListener('pagehide',e=>{
   if(!e.persisted && peer) peer.onclose=null
@@ -267,9 +298,12 @@ function playerEffect(row,player){
   badge.dataset.expires=receivedAt+effect.left
 }
 function tick(){
-  if(!state || !['play','count'].includes(state.phase)) return
   const now=performance.now()
+  // A broken link can go silent without delivering a WebSocket close event.
+  if(run?.connected && run.awaitingSince!=null && now-run.awaitingSince>=5000) retrySolo()
+  if(!state || !['play','count'].includes(state.phase)) return
   const remaining=deadline-now
+  if(run && remaining<=0) return finishSolo()
   if(state.watch){
     if(state.phase==='count') setClock($('matchStatus'),'Starting in '+Math.max(1,Math.ceil(remaining/1000)))
   }else if(state.phase==='count'){
@@ -321,19 +355,22 @@ function typeAnswer(raw){
   const factor=state.question[1]==='factor'
   const value=factor?raw.replace(/[Xx* ·]/g,'×').replace(/[^0-9×]/g,''):raw.replace(/\D/g,'')
   if($('answer').value!==value) $('answer').value=value
-  if(!value || preview || (!restoring && peer.readyState!==WebSocket.OPEN)) return
+  if(!value || preview || (!run && peer?.readyState!==WebSocket.OPEN)) return
   const answer=factor?value.replaceAll('×','x'):Number(value)
   if(!matches(state.question,answer)) return
-  if(restoring){
-    // Advance locally until the room catches up. Leave the last input intact
-    // if we exhaust the opening, so it can still be submitted on reconnect.
-    const next=restoring.questions[state.index+1]
-    if(!next || restoring.leave) return
-    restoring.answers.push(answer)
-    state.question=next
+  if(run){
+    if(performance.now()>=deadline) return finishSolo()
+    const message={roundId:state.roundId,index:state.index,answer}
+    if(!run.detached) run.pending.set(state.index,message)
+    if(run.connected){
+      run.awaitingSince??=performance.now()
+      send(message)
+    }
     state.index++
+    me(state).score=state.index
+    state.question=soloProblem(state.config,state.roundId,state.index).slice(0,3)
     $('player-'+state.you).querySelector('b').textContent=state.index
-    displayQuestion(next)
+    displayQuestion(state.question)
     return
   }
   send({index:state.index,answer})
@@ -482,11 +519,87 @@ function syncSoloReload(){
   markSolo()
 }
 navigator.serviceWorker?.addEventListener('controllerchange',markSolo)
-function restoreSolo({code,token,solo}){
-  const {config,player,roundId,questions}=solo
-  restoring={started:performance.now(),questions,answers:[],sent:0}
+// A solo attempt owns its clock, input and score. The room independently
+// checks the same problems for spectators and acknowledges solves by index.
+function restoreSolo({code,token,restartSolo,solo}){
+  const {config,player,roundId}=solo
   render({code,token,config,roundId,solo:true,phase:'play',index:0,
-    players:[player],you:player.id,question:questions[0],left:config.seconds*1000})
+    players:[{...player,score:0,out:false}],you:player.id,
+    question:soloProblem(config,roundId,0).slice(0,3),left:config.seconds*1000})
+  run.connected=false
+  run.restartSolo=restartSolo
+}
+function finishSolo(){
+  if(!activeSoloRound(state)) return
+  run.awaitingSince??=performance.now()
+  if(!run.detached) sessionStorage.seat=JSON.stringify({code:state.code,token:state.token})
+  render({...state,phase:'done',question:null,left:0,winners:[state.you]})
+}
+function detachSolo(){
+  closePeer()
+  sessionStorage.removeItem('seat')
+  run.connected=false
+  run.detached=true
+  run.pending.clear()
+  state.players=[me(state)]
+  $('replay').hidden=state.phase!=='done'
+  mascot($('connection'),state.phase==='play'?'Playing offline. Keep going!':'Offline · You can play again')
+  if(run.action) soloAction(run.action)
+}
+function soloAction(action){
+  if(run.detached || (!run.connected && (action==='replay' || !run.restartSolo))){
+    if(action==='replay'){
+      const solo={player:me(state),config:state.config,roundId:crypto.randomUUID()}
+      closePeer()
+      restoreSolo({code:state.code,solo})
+      return detachSolo()
+    }
+    sessionStorage.removeItem('seat')
+    clearInvite()
+    return showMenu('Room disconnected. Create a room to play online.')
+  }
+  // Results can appear just before the room's final message.
+  if(!run.connected || (state.phase==='done' && !run.roomDone)){
+    run.action=action
+    return
+  }
+  run.awaitingSince??=performance.now()
+  send({[action]:true})
+}
+function syncSolo(s){
+  const rejoined=!run.connected
+  run.connected=true
+  run.restartSolo=null
+  run.disconnectedAt=null
+  run.attempts=0
+  run.roomDone=s.phase==='done'
+  if(rejoined) mascot($('connection'),'')
+  const before=run.pending.size
+  for(const index of run.pending.keys()){
+    if(index<s.index || run.roomDone) run.pending.delete(index)
+  }
+  if(rejoined || before!==run.pending.size || run.roomDone){
+    run.awaitingSince=run.pending.size?performance.now():null
+  }
+  if(rejoined && !run.roomDone){
+    for(const message of run.pending.values()) send(message)
+  }
+  if(run.action && (run.roomDone || state.phase==='play')){
+    const action=run.action
+    run.action=null
+    send({[action==='lobby' && run.roomDone?'continue':action]:true})
+  }
+  // Acknowledgements can arrive after further solves or even local expiry.
+  if(state.phase==='done' && !run.roomDone){
+    run.awaitingSince??=performance.now()
+    return
+  }
+  if(s.index<state.index){
+    s.index=state.index
+    me(s).score=me(state).score
+    if(!run.roomDone) s.question=state.question
+  }
+  render(s)
 }
 function receive(raw){
   const s=JSON.parse(raw)
@@ -494,39 +607,19 @@ function receive(raw){
   if(s.error){
     sessionStorage.removeItem('seat')
     if(s.kicked) clearInvite()
+    if(run && !s.kicked) return detachSolo()
     return showMenu(s.error)
   }
+  clearTimeout(timeout)
+  if(run && state.phase==='done' && s.phase==='play' && s.roundId===state.roundId) return syncSolo(s)
   const restartSolo=activeSoloRound(s)
-  if(state?.token!==s.token || activeSoloRound(state)!==restartSolo || (restoring && s.restart)){
-    const solo=s.restart && {...s.restart,config:s.config,player:me(s)}
+  if(state?.token!==s.token || activeSoloRound(state)!==restartSolo || (run?.restartSolo && s.restart)){
+    const solo=s.restart && {roundId:s.restart.roundId,config:s.config,player:me(s)}
     sessionStorage.seat=JSON.stringify({code:s.code,token:s.token,restartSolo,solo})
   }
   if(!state || me(state).color!==me(s).color) sessionStorage.setItem('zetaduel.color',me(s).color)
-  clearTimeout(timeout)
-  let retryInput=false
-  if(restoring){
-    const {questions,answers,leave}=restoring
-    const expected=questions[s.index]
-    if(restartSolo!==state.roundId || !expected || !s.question?.every((v,i)=>v===expected[i])){
-      // The seat has changed. Never carry input over to a different game.
-      state=null
-    }else if(leave){
-      send({lobby:true})
-    }else if(s.index<answers.length){
-      // WebSockets preserve order. Let the room check all buffered solves
-      // without waiting another round trip per answer or rewinding the board.
-      while(restoring.sent<answers.length){
-        const index=restoring.sent++
-        send({index,answer:answers[index]})
-      }
-      return
-    }else{
-      retryInput=!questions[s.index+1]
-    }
-    restoring=null
-  }
+  if(run && s.solo && s.roundId===state.roundId) return syncSolo(s)
   render(s)
-  if(retryInput) typeAnswer($('answer').value)
 }
 function render(s){
   const host=s.players[0].id===s.you
@@ -537,6 +630,12 @@ function render(s){
     (play && s.config.mode==='survival'?b.left-a.left:0) || b.score-a.score)
   const winners=s.players.filter(p=>s.winners?.includes(p.id))
   const previous=state
+  if(!s.solo){
+    if(run) mascot($('connection'),'')
+    run=null
+  }else if(!run || previous.roundId!==s.roundId){
+    run={pending:new Map(),connected:true,attempts:0,started:performance.now(),roomDone:done}
+  }
   state=s
   if(activeSoloRound(s)!==activeSoloRound(previous)) syncSoloReload()
   receivedAt=performance.now()
@@ -604,7 +703,11 @@ function render(s){
   if(!sameView) renderRound(s,previous)
   $('hint').hidden=lobby || play || watching
   $('hint').textContent=done?'Final scores':'Get ready'
-  if(done && s.solo) soloResults(s)
+  if(done && s.solo){
+    soloResults(s)
+    if(run.detached) mascot($('connection'),'Offline · You can play again')
+    else if(!run.connected) mascot($('connection'),'Reconnecting…')
+  }
   const refocus=document.activeElement?.id
   if($('colors').open) updateColors()
   $('scores').replaceChildren(...sorted.map(p=>{
@@ -740,7 +843,7 @@ if(performance.getEntriesByType('navigation')[0]?.type==='reload'){
 if(seat?.token && /^[A-Z]{5}$/.test(seat.code)){
   const {code,token,restartSolo,solo}=seat
   connect(code,{resume:token,restartSolo})
-  if(restartSolo && solo?.questions?.length) restoreSolo(seat)
+  if(restartSolo && solo?.roundId) restoreSolo(seat)
 }else $('home').hidden=false
 
 const starKey='zetaduel.githubStars'

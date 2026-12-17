@@ -5,6 +5,7 @@
 <link rel="modulepreload" href="app.js?v=solo-2">
 <link rel="modulepreload" href="keypad.js">
 <link rel="modulepreload" href="answers.js">
+<link rel="modulepreload" href="problems.js">
 <link rel="stylesheet" href="style.css?v=lobby-2">
 <body>
 <main>
@@ -70,6 +71,7 @@
 </section>
 <div class="line" id="actions"><button type="button" id="settings">Game settings</button><button id="replay" aria-keyshortcuts="Space Enter" title="Play again (Space or Enter)" hidden>Play again</button><button id="start">Start match</button></div>
 <button id="leave">← Exit lobby</button>
+<small id="connection" class="feedback" role="status"></small>
 </section></main>
 <dialog id="kickDialog" aria-labelledby="kickTitle" aria-describedby="kickName">
 <h2 id="kickTitle">Kick from lobby?</h2>

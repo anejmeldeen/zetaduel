@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {hostGame,problem,defaults} from './game.js'
 import {matches,confirmed} from './docs/answers.js'
+import {soloProblem} from './docs/problems.js'
 import {EventEmitter} from 'node:events'
 import {setTimeout as wait} from 'node:timers/promises'
 
@@ -226,6 +227,35 @@ test('Primes accepts repeated factors in any order, not composite shortcuts',t=>
 })
 
 for(const mode of ['classic','primes']){
+  test(mode+' connection loss resumes the same clock, score and question stream',t=>{
+    const {players:[a],advance,connect}=match(t,mode,false,1,[],{shared:false,ops:[0,1,2,3],ranges:defaults.ranges})
+    const {roundId,token,config}=a.state
+    const viewer=connect({name:'Watching'})
+    a.answer(a.question[3])
+    advance(1500)
+    a.emit('close')
+    advance(6000)
+    const back=connect({resume:token,keepSolo:roundId})
+    assert.equal(back.state.left,22500)
+    assert.equal(back.state.roundId,roundId)
+    assert.equal(back.state.index,1)
+    assert.equal(back.state.players[0].score,1)
+    for(let index=1;index<=100;index++){
+      const q=soloProblem(config,roundId,index)
+      assert.deepEqual(back.state.question,q.slice(0,3))
+      assert.deepEqual(viewer.state.watch[0],q.slice(0,3))
+      back.post({index,answer:q[3],roundId:'stale'})
+      assert.equal(back.state.index,index)
+      back.post({index,answer:q[3],roundId})
+      back.post({index,answer:q[3],roundId})
+      assert.equal(back.state.index,index+1)
+    }
+    advance(22500)
+    assert.equal(back.state.phase,'done')
+    assert.equal(viewer.state.players[0].score,101)
+    assert.equal(connect({resume:token,keepSolo:roundId}).state.phase,'done')
+  })
+
   test(mode+' solo uses a normal lobby, replays and restores multiplayer readiness',t=>{
     t.mock.timers.enable({apis:['setTimeout','Date']})
     const add=hostGame('ALONE')

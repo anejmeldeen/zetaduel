@@ -152,8 +152,8 @@ async function checkDelayedReplies(page){
   await page.keyboard.type('22')
   assert.equal(await page.inputValue('#answer'),'')
   await page.keyboard.type('22')
-  assert.equal(await page.inputValue('#answer'),'22')
-  assert.equal(await page.innerText('#player-0 b'),'0')
+  assert.equal(await page.inputValue('#answer'),'')
+  assert.equal(await page.innerText('#player-0 b'),'2')
   hold=false
   for(const message of messages.splice(0)) client.send(message)
   await page.waitForFunction(()=>document.querySelector('#player-0 b').textContent==='2')
@@ -190,13 +190,97 @@ async function checkDelayedReplies(page){
   await page.waitForFunction(()=>document.querySelector('#player-0 b').textContent==='3')
   for(let i=0;serverScore!==3 && i<100;i++) await wait(20)
   assert.equal(serverScore,3)
+  // Drop the acknowledgement for solve 4. Keep solving while the new
+  // connection is waiting for its first reply, beyond the old 12 problem limit.
+  hold=true
+  await page.keyboard.type('22')
+  for(let i=0;serverScore!==4 && i<100;i++) await wait(20)
+  assert.equal(serverScore,4)
+  messages.length=0
+  await client.close({code:1001,reason:'Test network drop'})
+  await page.waitForSelector('#connection svg')
+  await page.keyboard.type('22'.repeat(16)+'2')
+  assert.equal(await page.innerText('#player-0 b'),'20')
+  for(let i=0;!messages.length && i<100;i++) await wait(20)
+  assert.equal(JSON.parse(messages[0]).roundId,next.restartSolo)
+  hold=false
+  for(const message of messages.splice(0)) client.send(message)
+  for(let i=0;serverScore!==20 && i<100;i++) await wait(20)
+  assert.equal(serverScore,20)
+  await page.waitForSelector('#connection svg',{state:'hidden'})
+  assert.equal(await page.inputValue('#answer'),'2')
+  assert.equal(await page.innerText('#player-0 b'),'20')
+  assert.notEqual(await page.innerText('#title'),'2:00')
+  // Keep the socket open but discard server replies. The client should
+  // detect the stall without a close event and preserve its local progress.
+  const stalled=client
+  hold=true
+  await page.keyboard.type('222')
+  assert.equal(await page.innerText('#player-0 b'),'22')
+  await page.waitForSelector('#connection svg')
+  hold=false
+  await page.waitForSelector('#connection svg',{state:'hidden'})
+  assert.notEqual(client,stalled)
+  assert.equal(serverScore,22)
+  assert.equal(await page.innerText('#player-0 b'),'22')
   await page.click('#leave')
   await page.waitForSelector('#room[data-phase=lobby]')
   const lobby=await page.reload({waitUntil:'domcontentloaded'})
   assert.equal(lobby.fromServiceWorker(),false)
   await page.waitForSelector('#room[data-phase=lobby]')
   await page.click('#leave')
-  console.log('Solo reload skips the menu, accepts solves and preserves input before the room responds')
+  console.log('Solo refresh, disconnect and stalled socket preserve input and sync 22 solves without duplicates')
+}
+
+async function checkOfflineFinish(mode){
+  const page=await browser.newPage()
+  page.on('pageerror',error=>errors.push(error))
+  let socket,offline=false
+  await page.routeWebSocket('**/room/*',ws=>{
+    if(offline){
+      ws.onMessage(()=>ws.close({code:1001}))
+      return
+    }
+    socket=ws
+    ws.connectToServer()
+  })
+  try{
+    await page.goto(base,{waitUntil:'domcontentloaded'})
+    await page.fill('#nickname','Offline')
+    await page.click('#create')
+    await page.click('[data-mode='+mode+']')
+    await page.waitForSelector('[data-mode='+mode+'][aria-pressed=true]')
+    await page.click('#settings')
+    await page.check('#seconds input[value="30"]')
+    await page.click('#save')
+    await page.click('#start')
+    await page.waitForSelector('#answer')
+    offline=true
+    await socket.close({code:1001})
+    await page.waitForSelector('#connection svg')
+    for(let i=0;i<15;i++){
+      const [a,op,b]=(await page.innerText('#question')).split(' ')
+      const factors=[]
+      if(mode==='primes'){
+        let n=Number(a)
+        for(let j=2;n>1;j++) while(n%j===0){n/=j;factors.push(j)}
+      }
+      const answer=mode==='primes'?factors.join('*'):String({'+':+a + +b,'−':a-b,'×':a*b,'÷':a/b}[op])
+      await page.keyboard.type(answer)
+      assert.equal(await page.innerText('#player-0 b'),String(i+1))
+    }
+    await page.waitForSelector('#replay',{timeout:35000})
+    assert.equal(await page.innerText('#title'),'15 points')
+    const record=await page.evaluate(()=>JSON.parse(localStorage[Object.keys(localStorage).find(k=>k.startsWith('zetaduel.solo.'))]))
+    assert.equal(record.best,15)
+    assert.equal(record.recent.length,1)
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('#answer')
+    assert.equal(await page.innerText('#player-0 b'),'0')
+    console.log(mode+' finishes offline, saves a personal best and replays')
+  }finally{
+    await page.close()
+  }
 }
 
 async function checkReplayShortcut(mode,key){
@@ -313,6 +397,7 @@ try{
   await small.click('#create')
   await small.waitForSelector('#nameError svg')
   await Promise.all([checkMultiplayer(host,phone),checkDelayedReplies(small),
+    checkOfflineFinish('classic'),checkOfflineFinish('primes'),
     checkReplayShortcut('classic','Space'),checkReplayShortcut('primes','Space'),
     checkReplayShortcut('classic','Enter'),checkReplayShortcut('primes','Enter')])
   await checkSpectators(host,phone,small)
