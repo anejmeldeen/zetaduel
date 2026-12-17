@@ -19,7 +19,7 @@ Join a room during a countdown or match to **spectate**. You can watch each play
 
 **Go to lobby** withdraws you from the current round and keeps your seat, color and host role. You can watch the others finish or use **Exit lobby** to leave the room. If everyone withdraws, the room returns to setup immediately. Otherwise, a player selects **Continue** after the round to bring everyone back together.
 
-In an empty room, choose **Classic** or **Primes** and click **Start solo**. Press **Space** on the results screen to play again. Solo rounds and replays start immediately. Refreshing during a solo round starts a fresh attempt with the same settings, a full clock and zero points. Only completed rounds count toward your personal best and recent scores, which stay in this browser.
+In an empty room, choose **Classic** or **Primes** and click **Start solo**. Press **Space** or **Enter** on the results screen to play again. Solo rounds and replays start immediately. Refreshing during a solo round starts a fresh attempt with the same settings, a full clock and zero points. Only completed rounds count toward your personal best and recent scores, which stay in this browser.
 
 Multiplayer rounds start with a three-second countdown. Refreshing rejoins the current match with your score and remaining time intact. A spectator refreshing never restarts the game.
 

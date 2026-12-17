@@ -360,7 +360,8 @@ for(const key of ['1','2','3','4','5','6','7','8','9','C','0','⌫']){
 }
 document.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.altKey||e.metaKey||e.isComposing) return
-  if(e.key===' ' && !e.shiftKey && state?.phase==='done' && !$('replay').hidden && e.target!==$('start')){
+  const replayKey=e.key===' ' || e.key==='Enter'
+  if(replayKey && !e.shiftKey && state?.phase==='done' && !$('replay').hidden && e.target!==$('start')){
     e.preventDefault()
     if(!e.repeat) $('replay').click()
     return

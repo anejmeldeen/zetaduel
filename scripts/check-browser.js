@@ -199,7 +199,7 @@ async function checkDelayedReplies(page){
   console.log('Solo reload skips the menu, accepts solves and preserves input before the room responds')
 }
 
-async function checkReplayShortcut(mode){
+async function checkReplayShortcut(mode,key){
   const page=await browser.newPage()
   page.on('pageerror',error=>errors.push(error))
   try{
@@ -219,17 +219,17 @@ async function checkReplayShortcut(mode){
       assert.equal(await page.inputValue('#answer'),'2×')
     }
     await page.waitForSelector('#replay',{timeout:35000})
-    await page.keyboard.down('Space')
+    await page.keyboard.down(key)
     await page.waitForSelector('#answer')
-    await page.keyboard.down('Space')
-    await page.keyboard.up('Space')
+    await page.keyboard.down(key)
+    await page.keyboard.up(key)
     assert.equal(await page.inputValue('#answer'),'')
     assert.equal(await page.evaluate(()=>document.activeElement.id),'answer')
     assert.equal(await page.innerText('#title'),'0:30')
     await page.click('#leave')
     await page.waitForSelector('#room[data-phase=lobby]')
     await page.click('#leave')
-    console.log(mode+' solo replay with Space and immediate answer focus')
+    console.log(mode+' solo replay with '+key+' and immediate answer focus')
   }finally{
     await page.close()
   }
@@ -313,7 +313,8 @@ try{
   await small.click('#create')
   await small.waitForSelector('#nameError svg')
   await Promise.all([checkMultiplayer(host,phone),checkDelayedReplies(small),
-    checkReplayShortcut('classic'),checkReplayShortcut('primes')])
+    checkReplayShortcut('classic','Space'),checkReplayShortcut('primes','Space'),
+    checkReplayShortcut('classic','Enter'),checkReplayShortcut('primes','Enter')])
   await checkSpectators(host,phone,small)
   assert.deepEqual(errors,[])
 }finally{
